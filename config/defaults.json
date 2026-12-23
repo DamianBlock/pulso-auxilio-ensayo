@@ -1,0 +1,13 @@
+{
+  "commission_bps": 1000, "commission_enabled": 1,
+  "cash_enabled": 1, "transfer_enabled": 1, "monthly_cents": 0, "registration_cents": 0,
+  "zones": [
+    ["Tafí Viejo","Tafí Viejo",-26.7335,-65.2592,9],
+    ["Lomas de Tafí","Tafí Viejo",-26.7719,-65.2426,5],
+    ["Los Pocitos","Tafí Viejo",-26.7571,-65.2167,5],
+    ["Villa Mariano Moreno","Tafí Viejo",-26.7488,-65.2011,5],
+    ["San Miguel de Tucumán","Capital",-26.8305,-65.2038,13],
+    ["Yerba Buena","Yerba Buena",-26.8118,-65.2976,9],
+    ["Las Talitas","Tafí Viejo",-26.7832,-65.1994,7]
+  ]
+}

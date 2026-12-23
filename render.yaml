@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: pulso-auxilio-ensayo
+    runtime: node
+    plan: free
+    region: virginia
+    autoDeployTrigger: "off"
+    buildCommand: npm run check && npm test
+    startCommand: npm run ensayo
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24.15.0"

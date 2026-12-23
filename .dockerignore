@@ -1,0 +1,19 @@
+# Solo código de ejecución y recursos públicos. Quedan fuera .env, datos y copias.
+**
+!package.json
+!config
+config/**
+!config/defaults.json
+!db
+db/**
+!db/*.sql
+!src
+src/**
+!src/*.mjs
+!public
+public/**
+!public/*.html
+!public/*.css
+!public/*.js
+!public/*.svg
+!public/*.webmanifest

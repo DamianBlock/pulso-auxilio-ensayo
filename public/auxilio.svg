@@ -1,0 +1,190 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 350" width="680" height="350" role="img" aria-labelledby="title">
+  <title id="title">Camioneta de auxilio de DaleGo en una ruta de las sierras tucumanas</title>
+  <defs>
+    <radialGradient id="sky" cx="72%" cy="48%" r="64%">
+      <stop stop-color="#789d85"/><stop offset=".29" stop-color="#346567"/><stop offset=".67" stop-color="#1a3950"/><stop offset="1" stop-color="#10233c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="west">
+      <stop stop-color="#10233c"/><stop offset=".22" stop-color="#10233c" stop-opacity="0"/><stop offset=".9" stop-color="#10233c" stop-opacity="0"/><stop offset="1" stop-color="#10233c"/>
+    </linearGradient>
+    <linearGradient id="south" x2="0" y2="1">
+      <stop stop-color="#10233c" stop-opacity="0"/><stop offset="1" stop-color="#10233c"/>
+    </linearGradient>
+    <linearGradient id="sun" x2=".1" y2="1">
+      <stop stop-color="#fff7ce"/><stop offset="1" stop-color="#ecdb8c"/>
+    </linearGradient>
+    <linearGradient id="road" x2="0" y2="1">
+      <stop stop-color="#4f7681"/><stop offset=".52" stop-color="#2b4b61"/><stop offset="1" stop-color="#13283e"/>
+    </linearGradient>
+    <linearGradient id="body" x1=".2" y1=".1" x2=".4" y2="1">
+      <stop stop-color="#e7ff97"/><stop offset=".23" stop-color="#c5f55c"/><stop offset=".85" stop-color="#a4d63b"/><stop offset="1" stop-color="#82b02e"/>
+    </linearGradient>
+    <linearGradient id="hood" x1=".1" x2=".83" y2="1">
+      <stop stop-color="#f0ffc2"/><stop offset=".7" stop-color="#cdff69"/><stop offset="1" stop-color="#a6db40"/>
+    </linearGradient>
+    <linearGradient id="screen" x2=".2" y2="1">
+      <stop stop-color="#467287"/><stop offset="1" stop-color="#183651"/>
+    </linearGradient>
+    <linearGradient id="rubber" x1=".6" y1="0" x2=".4" y2="1">
+      <stop stop-color="#35465a"/><stop offset=".58" stop-color="#101d30"/><stop offset="1" stop-color="#060f20"/>
+    </linearGradient>
+    <linearGradient id="metal" x1=".4" x2=".6" y2="1">
+      <stop stop-color="#daedf0"/><stop offset=".4" stop-color="#8eaab8"/><stop offset="1" stop-color="#40566c"/>
+    </linearGradient>
+    <linearGradient id="lamp" x1=".15" x2=".9">
+      <stop stop-color="#a84d22"/><stop offset=".25" stop-color="#ffad25"/><stop offset=".65" stop-color="#fff4a0"/><stop offset="1" stop-color="#f79921"/>
+    </linearGradient>
+    <radialGradient id="flare">
+      <stop stop-color="#ffd558" stop-opacity=".72"/><stop offset="1" stop-color="#ff9b16" stop-opacity="0"/>
+    </radialGradient>
+    <g id="pine">
+      <path d="M0 0l-8 20 4-1-8 13 6-2-10 16 14-3v8h4v-8l14 3L7 30l5 2-8-13 4 1Z"/>
+    </g>
+    <g id="spoke">
+      <path d="M-3-6l-1-12 4-2 4 2-1 12Z" fill="url(#metal)"/>
+      <circle cy="-14" r="1.7" fill="#3a5265"/>
+    </g>
+    <g id="wheel">
+      <path d="M-14-39C-33-39-45-22-45-1s13 40 31 40H1V-39Z" fill="#081323"/>
+      <ellipse rx="33.5" ry="39" fill="url(#rubber)" stroke="#091529" stroke-width="2"/>
+      <g transform="scale(.84 1)">
+        <circle r="32.5" fill="none" stroke="#4b5b6a" stroke-opacity=".52"/>
+        <circle r="27.5" fill="#0a1527"/>
+        <circle r="23" fill="url(#metal)"/>
+        <circle r="20" fill="#1a2a3d"/>
+        <use xlink:href="#spoke"/><use xlink:href="#spoke" transform="rotate(60)"/><use xlink:href="#spoke" transform="rotate(120)"/>
+        <use xlink:href="#spoke" transform="rotate(180)"/><use xlink:href="#spoke" transform="rotate(240)"/><use xlink:href="#spoke" transform="rotate(300)"/>
+        <circle r="9" fill="#73899a"/><circle r="6" fill="#18283a"/><circle r="3" fill="#9cb2bd"/>
+      </g>
+    </g>
+  </defs>
+  <!-- Cielo y cerros -->
+  <path fill="url(#sky)" d="M0 0H680V240H0Z"/>
+  <g fill="none" stroke="#fff4bb">
+    <circle cx="509" cy="101" r="91" stroke-opacity=".08"/>
+    <circle cx="509" cy="101" r="78" stroke-opacity=".14"/>
+  </g>
+  <circle cx="509" cy="101" r="66" fill="url(#sun)"/>
+  <g fill="#b7d6c4">
+    <path opacity=".28" d="M143 104l72-4 14-7 12-1 15 5 8 4 44 3ZM358 70l37-3 11-6 16 1 11 6 28 2ZM532 80l49-5 14-8 18 1 9 7 47 5Z"/>
+    <path opacity=".45" d="M166 110l52-2 9 2ZM380 74l81-1 12 1ZM516 84l84-2-20 3Z"/>
+  </g>
+  <path d="M0 169l59-12 46-24 13 2 33-16 31 18 39-15 18-14 65 28 83-10 22-17 20 2 39-27 11 1 17 12 16 4 21-11 37-27 13-2 68 42 29-9v107H0Z" fill="#3e7279"/>
+  <path d="M63 159l88-40-7 12-21 7-15 11 8 1-31 11ZM197 138l42-30-7 16-9 9ZM389 128l79-44-17 23-12 3-10 10ZM508 107l62-44 13-2-21 16-15 19-10-1-17 14Z" fill="#66948d"/>
+  <path d="M0 175l49-12 16-9 32 5 14 8 40-12 49-20 11 2 24-8 88 38 71-16 103-30 46-22 19 4 17-11 27-7 16-15 58 20v118H0Z" fill="#265263"/>
+  <path d="M0 186l70-12 16 2 34-13 23 3 88-19 66 6 282-28 33-13 68-22v124H0Z" fill="#17374d"/>
+  <g fill="#112d42">
+    <use xlink:href="#pine" transform="translate(69 143) scale(.96)"/><use xlink:href="#pine" transform="translate(43 117) scale(1.5)"/>
+    <use xlink:href="#pine" transform="translate(96 159) scale(.58)"/><use xlink:href="#pine" transform="translate(609 109) scale(1.55)"/>
+    <use xlink:href="#pine" transform="translate(628 120) scale(1.15)"/><use xlink:href="#pine" transform="translate(651 79) scale(2.25)"/>
+    <use xlink:href="#pine" transform="translate(670 52) scale(2.8)"/>
+  </g>
+  <!-- Ruta y guardarraíl -->
+  <path d="M0 177l136 4 216-16 328 8v177H0Z" fill="#11263e"/>
+  <path d="M135 181C73 192 115 211 680 192V350H0V207c34-14 72-22 135-26Z" fill="url(#road)"/>
+  <path d="M135 181C83 191 55 204 243 226L0 250v-46q58-17 135-23Z" fill="#172e45"/>
+  <path d="M139 182Q13 198 261 224l-23 4Q-1 198 139 182Z" fill="#89a6a6"/>
+  <path d="M15 257l123-15 33 3-160 18ZM46 319l156-14 68 4-198 21ZM457 294l131-12 89 3-165 16Z" fill="#96b2b3" opacity=".66"/>
+  <path d="M0 274l203-20-111 16ZM378 337l302-33v6ZM575 234l105-9v3ZM617 247l63-8v3Z" fill="#66839a"/>
+  <g stroke="#4e6b76" stroke-width="5">
+    <path d="M608 182v31m48-28v35"/>
+    <path d="M65 185v11m19-12v7" stroke-width="2.5"/>
+  </g>
+  <path d="M565 176l115 9v12l-115-13ZM0 190l117-10 13 1L0 198Z" fill="#81a09e"/>
+  <path d="M565 176l115 9M0 190l117-10" stroke="#cee0cd" stroke-width="1.4"/>
+  <path d="M0 270H680V350H0Z" fill="url(#south)"/>
+  <path transform="translate(0 35) scale(1 -1)" d="M0 0H680V35H0Z" fill="url(#south)"/>
+  <path d="M0 0H680V350H0Z" fill="url(#west)"/>
+  <!-- Sombra, chasis y ruedas -->
+  <path d="M64 270l394-37 133 22-97 24-171 22-192-11-37-5 87-5Z" fill="#09192d" opacity=".6"/>
+  <path d="M135 267l347-36 105 26-230 41-87-11Z" fill="#061121" opacity=".82"/>
+  <path d="M174 218l128-31 276-11-3 42-32 28-213 28-142-32Z" fill="#071224"/>
+  <use xlink:href="#wheel" transform="translate(220 239) scale(.87)"/>
+  <use xlink:href="#wheel" transform="translate(536 236) scale(.92)"/>
+  <use xlink:href="#wheel" transform="translate(360 256)"/>
+  <path d="M284 250l34-1 2 18-35 4-123-21v-11ZM390 243l115-14-6 17-115 13Z" fill="#0a1523"/>
+  <path d="M394 247l99-12-1 4-98 13Z" fill="#60778b"/>
+  <!-- Caja de herramientas -->
+  <path d="M446 108l16-10 94-4 14 6 8 55-125 10Z" fill="#66862b"/>
+  <path d="M462 98l93-4 15 6-104 5Z" fill="#e5ff99"/>
+  <path d="M466 104l104-4 8 58-111 8Z" fill="url(#body)"/>
+  <path d="M471 109l94-4 5 45-97 6Z" fill="#b0da4f" stroke="#87a935" stroke-width="1.5"/>
+  <path d="M472 110l89-4-90 25Z" fill="#d3f880"/>
+  <path d="M468 104l100-4" stroke="#f1ffc0" stroke-width="2"/>
+  <path d="M518 109l2 42" stroke="#85a937" stroke-width="1.4"/>
+  <path d="M509 127l6-.3v10l-6 .3Zm16-1l6-.3v10l-6 .3Z" fill="#27384b"/>
+  <path d="M481 100l-1-11 7-.2 1 11Zm64-3l-1-10 7-.2 1 10Z" fill="#142339"/>
+  <path d="M470 87l93-4v6l-93 4Z" fill="#16293b"/><path d="M471 87l92-4" stroke="#819aa2" stroke-width="1.5"/>
+  <!-- Cabina, parabrisas y baliza -->
+  <path d="M213 137l-15 1q-5 2-3 11l2 7 25 2 6-8Z" fill="#0b1c31"/>
+  <path d="M196 142l15-1 4 9-20-1Z" fill="#577285"/>
+  <path d="M217 158l40-52q5-7 14-8l40-7 125 3q15 1 18 14l8 58-103 14Z" fill="#accf46"/>
+  <path d="M258 105q4-7 15-8l36-6 129 3q9 1 13 6l-63 8Z" fill="#e6ffa1"/>
+  <path d="M268 100l43-7 94 2-22 5Z" fill="#fbffdb"/>
+  <path d="M303 99l4-7 71 2 7 8Z" fill="#0d2133"/>
+  <path d="M310 94l1-10 13-3 49 1 6 3 1 11Z" fill="url(#lamp)" stroke="#753820" stroke-width="1.5"/>
+  <path d="M312 85l52 1 12-2-4-2-48-1Z" fill="#ffdb73"/>
+  <path d="M311 88l52 1 15-3" stroke="#fff7c6" stroke-width="2"/>
+  <path d="M364 86v9" stroke="#d67719" stroke-width="2.5"/>
+  <ellipse cx="347" cy="88" rx="52" ry="26" fill="url(#flare)"/>
+  <path d="M219 154l41-48q4-4 10-4l114 5q6 0 3 6l-37 54Z" fill="#0c1d32"/>
+  <path d="M228 151l37-43 114 4-33 48Z" fill="url(#screen)"/>
+  <path d="M228 151l37-43 42 2-44 43ZM275 154l43-44 11 1-41 44Z" fill="#618899" opacity=".5"/>
+  <path d="M228 151l20-11 44 4 29 7 9-8 15-1 10 5-9 13Z" fill="#12273d"/>
+  <path d="M244 149l35 1 10 5m21-1l26 1 6 4" stroke="#08182b" stroke-width="2.3" fill="none"/>
+  <path d="M352 166l37-54q5-7 12-7l37-1q9 1 10 10l5 45Z" fill="#102034"/>
+  <path d="M364 159l31-44q3-4 8-4l33-1q5 0 6 6l3 37Z" fill="url(#screen)"/>
+  <path d="M364 159l31-44q3-4 8-4l33-1-43 46Z" fill="#598190"/>
+  <path d="M368 155l32-43 6-1-29 44Z" fill="#91b4ba" opacity=".7"/>
+  <path d="M365 158l24-12 22 3 3-12 12-2 7 6 11-2 1 14Z" fill="#11283d"/>
+  <path d="M402 110l-18 49" stroke="#182b42" stroke-width="3"/>
+  <!-- Carrocería -->
+  <path d="M284 195l54-27 26-5 211-13q8 0 9 8l4 42-3 24-17 3c-5-24-16-35-33-34q-27 1-33 41l-101 13q-10-45-43-40-29 3-37 51l-37-7Z" fill="url(#body)"/>
+  <path d="M306 193l32-25 26-5 210-13 8 5-220 19Z" fill="#dbff85"/>
+  <path d="M320 200l31-27 233-17-1 4-233 18Z" fill="#b0dd44"/>
+  <path d="M399 232l105-13 1 11-104 14Zm163-19l24-4-1 14-18 3Z" fill="#789c2e"/>
+  <path d="M465 166l114-9 4 38-26 2q-12-11-31-7-12 2-21 15l-38 5Z" fill="#183249"/>
+  <path d="M469 179l11-14 14-1-24 34Zm15 29l32-46 14-1-26 37-5 8Zm44-18l21-30 13-1-21 30Z" fill="#557366"/>
+  <path d="M446 104q8-1 9 11l5 42 2 65q1 6-5 7l-55 6-16-23-9-44 7-5" fill="none" stroke="#7d9e30" stroke-width="1.4"/>
+  <path d="M434 177l15-1q4 0 4 3t-4 3l-15 1q-4 0-4-3t4-3Z" fill="#182639"/>
+  <path d="M434 178l14-1" stroke="#85998a" stroke-width="1.3"/>
+  <path d="M576 166l8-1 3 29-10 1Z" fill="#942f27"/>
+  <path d="M577 167l7-1 1 12-8 1Z" fill="#fa5e39"/>
+  <path d="M577 180l9-1v4l-9 1Z" fill="#f6d897"/>
+  <!-- Logotipo en la puerta -->
+  <g fill="#10233c" transform="matrix(1.04 -.102 -.14 1.04 389 193)">
+    <path fill-rule="evenodd" d="M0 0h8q5 0 5 5t-5 5H4v5H0Zm4 3.4v3.2h3.1q1.8 0 1.8-1.6T7.1 3.4Z"/>
+    <path d="M14 0h4v9q0 2.6 2.6 2.6T23 9V0h4v9q0 6.4-6.4 6.4T14 9Zm15 0h4v11.5h6V15H29Zm12 11q8 1.8 8 .1 0-1-3.5-1.8-5-1-5-4.8Q40.5-2 52 .4v3.7q-7.5-1.7-7.5.1 0 .8 3.2 1.6 5.3 1.3 5.3 5 0 6.4-12 4Z"/>
+    <path fill-rule="evenodd" d="M61 0q7 0 7 7.5T61 15q-7 0-7-7.5T61 0Zm0 3.5q-3 0-3 4t3 4 3-4-3-4Z"/>
+  </g>
+  <!-- Pasarruedas y zócalos -->
+  <path d="M314 255q4-45 42-51 39-5 50 42l-12 2q-7-36-36-34-27 3-31 44Zm179-20q6-43 38-47 32-3 43 37l-11 2q-7-32-30-30-25 1-29 37Z" fill="#1a2c3e"/>
+  <path d="M322 235q10-29 35-31 28-3 42 22m101-13q10-23 31-25 25-1 36 19" stroke="#627684" stroke-width="2" fill="none"/>
+  <path d="M401 242l95-12-3 9-93 12Zm169-24l20-4 2 9-21 6Z" fill="#132339"/>
+  <path d="M403 242l90-11m80-12 14-3" stroke="#6e8191" stroke-width="1.5"/>
+  <!-- Capó y frontal -->
+  <path d="M158 177q2-8 11-11l51-14 130 12-32 28-18 7Z" fill="url(#hood)"/>
+  <path d="M157 177l16-8 48-16 11 1-40 16 90 11-10 7Zm114 11 55-24 23 1-43 26Z" fill="#e7ffa0"/>
+  <path d="M158 176l131 15 35-7-19 31 14 18-1 17-28 8-135-20-2-40Z" fill="#a4d83d"/>
+  <path d="M169 183l114 13-29 44-74-10Z" fill="#14263a"/>
+  <path d="M179 193l91 11m-86 1 81 10m-76 2 69 8" stroke="#405469" stroke-width="3"/>
+  <path d="M175 191l97 11m-91 1 85 10" stroke="#8699a5" stroke-width="1.4"/>
+  <path d="M211 199l16 2 4 6-4 7-14-2-4-7Z" fill="#102238" stroke="#7c93a2" stroke-width="1.7"/>
+  <path d="M213 205l3 .3 2-2 2 5 2-3 4 .5" fill="none" stroke="#c5f55c" stroke-width="1.6"/>
+  <path d="M156 177l24 3 12 20-5 4-33-5Zm93 11 45 5 28-6-10 20-17 8-39-5Z" fill="#1f3349"/>
+  <path d="M157 181l20 2 8 11-29-3Zm96 11 42 5 19-5-6 10-16 5-35-4Z" fill="#d8f7f0"/>
+  <path d="M157 182l19 3 5 7-25-3Zm106 13 18 2-2 6-20-2Zm24 3 10 1 12-4-4 6-16 3Z" fill="#fffef0"/>
+  <path d="M157 193l28 4m75 9 31 4 18-5" fill="none" stroke="#f2ad34" stroke-width="2.6"/>
+  <path d="M153 214l22 4 11 13 66 9 10-9 30 3 23-7 6 6v25l-31 5-133-20-7-11Z" fill="#13243a"/>
+  <path d="M151 215l24 3 12 13 63 8 12-10 29 4 24-7 2 6-26 8-25-3-12 10-70-10-12-14-22-3Z" fill="#4e6779"/>
+  <path d="M172 234l13 7 67 10 17-2-7 9-83-12Z" fill="url(#metal)"/>
+  <path d="M159 224l11 2 2 6-12-2Zm108 16 16 2 1 6-18-2Z" fill="#e5f5ed"/>
+  <path d="M201 225l37 5-.5 10-37-5Z" fill="#b5c9cf" stroke="#122338" stroke-width="1.5"/>
+  <path d="M207 230l25 3.5" stroke="#3c4a56" stroke-width="2"/>
+  <!-- Espejo y reflejos -->
+  <path d="M366 162l-6 10-23-4 2-14 6-5 19-2 7 4-1 8 8 6-4 5Z" fill="#112236"/>
+  <path d="M340 153l6-3 17-1 5 3-1 8-27 3Z" fill="#405971"/>
+  <path d="M341 153l21-3 4 2-24 4Z" fill="#91afb4"/>
+  <path d="M340 162l16-1" stroke="#f6b750" stroke-width="2"/>
+  <path d="M292 189l20-3m69-20 73-6m19-1 96-6" stroke="#f4ffbe" stroke-width="1.7"/>
+</svg>
