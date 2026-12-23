@@ -1,0 +1,4 @@
+.portada{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:22px;margin:24px 0;display:grid;gap:16px}
+.portada-pasos{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.portada .btn{justify-self:start}
+@media (display-mode:standalone){.portada{display:none}}

@@ -125,6 +125,11 @@ function home(jobs){
     </div>`:''}</div>
     <img class="truck" src="/auxilio.svg" width="680" height="350" alt="">
     </section>
+    ${!state.user&&!state.demo?`<section class="portada"><h2>Instalá DaleGo en tu celular</h2>
+      <div class="portada-pasos"><div><h3>Si necesitás auxilio</h3><p>Pedí el servicio, compará presupuestos y elegí.</p></div>
+      <div><h3>Si sos prestador</h3><p>Creá tu cuenta, completá tu ficha y esperá la aprobación.</p></div></div>
+      <button class="btn" data-instalar>Instalar DaleGo</button><p id="pasos" role="status"></p>
+      <small>Versión de prueba: usá solo datos ficticios.</small></section>`:''}
     ${current.length?`<div class="stack group"><h2>En curso</h2>${current.map(row).join('')}</div>`:''}
     <section class="group"><div class="flex"><h2>Elegí un servicio</h2><button class="link" data-act="help">¿Cómo funciona?</button></div>
       <div id="catalog">${serviceCatalog(state.services,serviceFilter)}</div></section>
