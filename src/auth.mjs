@@ -89,17 +89,25 @@ export async function state(db,user,demo){
     JOIN users u ON u.id=e.provider_id WHERE driver_id=? AND approved=1`,user.id):[]
   return {user,demo,services:SERVICES,vehicle_types:VEHICLE_TYPES,transports:TRANSPORTS,settings,zones,profile,exemptions}
 }
+function mail(value){
+  const text=String(value).trim().toLowerCase()
+  check(text.length<=254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text),'Revisá el correo electrónico.')
+  return text
+}
 export async function auth({db,req,res,path,body,actors,secure}){
-  let user=null, registration
+  let user=null, registration, email
   if(path==='/api/demo'){
     user=actors.get(body.as)
     check(user,'Perfil de práctica no disponible.',404)
   }else if(path==='/api/register'){
     check(['provider','driver'].includes(body.role),'Rol no permitido.',403)
     registration=[body.role,str(body.name,2,80,'Nombre'),phone(body.phone),await hash(body.password)]
+    email=body.email?mail(body.email):null
   }else if(path==='/api/login'){
-    const record=await db.get('SELECT * FROM users WHERE phone=?',phone(body.phone))
-    check(await matches(body.password,record?.password_hash),'Celular o contraseña incorrectos.',401)
+    const login=String(body.phone??'')
+    const record=login.includes('@')?await db.get('SELECT * FROM users WHERE email=?',mail(login))
+      :await db.get('SELECT * FROM users WHERE phone=?',phone(login))
+    check(await matches(body.password,record?.password_hash),'Celular, correo o contraseña incorrectos.',401)
     user={id:record.id,name:record.name,phone:record.phone,role:record.role}
   }
   const session=token()
@@ -111,7 +119,9 @@ export async function auth({db,req,res,path,body,actors,secure}){
         if(terms.registration_cents||terms.monthly_cents) check(body.terms_at===terms.updated_at,
           'Revisá y aceptá las tarifas vigentes antes de registrarte.',409)
       }
+      if(email)check(!await tx.get('SELECT id FROM users WHERE email=?',email),'El correo ya está registrado.',409)
       user=await insertUser(tx,...registration)
+      if(email)await tx.run('UPDATE users SET email=? WHERE id=?',email,user.id)
     }
     await tx.run('DELETE FROM sessions WHERE id=? OR expires_at<=?',sid(req),now())
     if(user) await tx.run('INSERT INTO sessions(id,user_id,expires_at) VALUES (?,?,?)',

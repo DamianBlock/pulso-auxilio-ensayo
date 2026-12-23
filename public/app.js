@@ -239,7 +239,8 @@ function login(kind='login',join=false){
   dialog(signup?(join?'Sumate como prestador':'Creá tu cuenta de conductor'):'Ingresá a tu cuenta',
     `<form id="auth" class="stack" data-kind="${kind}">
     ${provider}${signup?`<input type="hidden" name="role" value="${join?'provider':'driver'}"><label>${join?'Nombre o negocio':'Nombre'}<input name="name" autocomplete="name" minlength="2" maxlength="80" required></label>`:''}
-    <label>Celular con código de área<input name="phone" type="tel" autocomplete="tel" placeholder="381 555 1234" required maxlength="35"></label>
+    <label>${signup?'Celular con código de área':'Celular o correo'}<input name="phone" type="${signup?'tel':'text'}" autocomplete="${signup?'tel':'username'}" placeholder="381 555 1234" required maxlength="254"></label>
+    ${signup?'<label>Correo (opcional)<input name="email" type="email" autocomplete="email" maxlength="254"></label>':''}
     <label>Contraseña<input name="password" autocomplete="${signup?'new-password':'current-password'}" type="password" minlength="10" maxlength="128" placeholder="Mínimo 10 caracteres" required></label>
     ${join&&(terms.registration_cents||terms.monthly_cents)?`<label class="inline"><input type="checkbox" name="terms_at" value="${terms.updated_at}" required>Acepto las tarifas indicadas</label>`:''}
     <button class="btn">${signup?'Crear cuenta':'Ingresar'}</button></form>
@@ -278,8 +279,9 @@ export function locateRequest(f,draft,zones,geolocation){
     delete f.dataset.locating
     return true
   }
-  function unavailable(){
-    if(finish())el.textContent='Sin acceso a tu GPS. La búsqueda usará el centro de la localidad que elijas.'
+  function unavailable(error){
+    const reason={1:' El permiso de ubicación está bloqueado.',2:' El teléfono no pudo determinar la posición.',3:' La búsqueda tardó demasiado; volvé a intentar.'}[error?.code]||''
+    if(finish())el.textContent='Sin acceso a tu GPS. La búsqueda usará el centro de la localidad que elijas.'+reason
   }
   if(!geolocation)return unavailable()
   el.textContent='Buscando ubicación…'
