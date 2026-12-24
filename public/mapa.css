@@ -1,6 +1,8 @@
-dialog.mapa{width:min(560px,94vw);padding:16px;border:0;border-radius:18px}
-dialog.mapa .btn{width:100%;margin-top:8px}
-.mapa-vista{position:relative;height:min(55vh,420px);overflow:hidden;border-radius:12px;background:#dde3e8;touch-action:none;cursor:grab}
+dialog.mapa{box-sizing:border-box;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;padding:10px;border:0}
+dialog.mapa[open]{display:flex;flex-direction:column;gap:8px}
+dialog.mapa p{margin:0}
+dialog.mapa .btn{width:100%;flex:none}
+.mapa-vista{position:relative;flex:1;min-height:200px;overflow:hidden;border-radius:12px;background:#dde3e8;touch-action:none;cursor:grab}
 .mapa-capa img{position:absolute;width:256px;height:256px;max-width:none;user-select:none}
 .mapa-puntero{position:absolute;left:50%;top:50%;transform:translate(-50%,-90%);font-size:36px;pointer-events:none}
 .mapa-zoom{position:absolute;right:8px;top:8px;display:grid;gap:6px}
