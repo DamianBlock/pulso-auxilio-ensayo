@@ -1,4 +1,5 @@
 /* Áreas de trabajo del prestador y del equipo de DaleGo. */
+[data-estado][hidden]{display:none!important}
 .pa {
   --pa-ink: #10233c;
   --pa-muted: #526379;

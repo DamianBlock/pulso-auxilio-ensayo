@@ -453,7 +453,7 @@ if(typeof document!=='undefined'){
         case 'close':return modal.close()
         case 'refresh':return refresh()
         case 'demo':return renderDemo()
-        case 'account':return dialog(state.user.name,`<p>${names[role()]} · ${esc(state.user.phone)}</p>${role()==='admin'||state.demo||state.trial?'':`<form id="changePhone" class="stack"><label>Corregir celular<input name="phone" type="tel" autocomplete="tel" required maxlength="35"></label><label>Contraseña actual<input name="password" type="password" autocomplete="current-password" maxlength="128"></label><small>Si entrás con Google, dejá la contraseña vacía.${role()==='provider'?' Tu ficha vuelve a revisión.':''}</small><button class="btn">Guardar celular</button></form>`}<button class="btn secondary" data-act="logout">Cerrar sesión</button>`)
+        case 'account':return dialog(state.user.name,`<p>${names[role()]} · ${esc(state.user.phone)}</p>${role()==='admin'||state.demo||state.trial?'':`<form id="changePhone" class="stack"><label>Corregir celular<input name="phone" type="tel" autocomplete="tel" required maxlength="35"></label><label>Contraseña actual<input name="password" type="password" autocomplete="current-password" maxlength="128"></label><small>Si entrás con Google, dejá la contraseña vacía.${role()==='provider'?' Tu ficha vuelve a revisión.':''}</small><button class="btn">Guardar celular</button></form>`}${state.demo||state.trial?'':`<form id="changePassword" class="stack"><label>Contraseña actual<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label><label>Contraseña nueva<input name="next" type="password" autocomplete="new-password" required minlength="10" maxlength="128"></label><button class="btn">Cambiar contraseña</button></form>`}<button class="btn secondary" data-act="logout">Cerrar sesión</button>`)
         case 'logout':await api('/api/logout',{});modal.close();draft=null;return go('home')
         case 'login':return login()
         case 'register':return login('register')
@@ -510,6 +510,7 @@ if(typeof document!=='undefined'){
     if((f.id==='googlePhone'||f.id==='changePhone'||(f.id==='auth'&&f.dataset.kind==='register'))&&
       !confirm(`¿Tu celular es ${b.phone}? Revisalo: ahí te van a contactar.`))return
     guard(async()=>{
+      if(f.id==='changePassword'){await api('/api/password',b);modal.close();await refresh();return toast('Contraseña cambiada. Ingresá de nuevo.')}
       if(f.id==='changePhone'){await api('/api/phone',b);modal.close();await refresh();return toast('Celular actualizado.')}
       if(f.id==='zones'){zoneId=b.zone_id;modal.close();return refresh()}
       if(f.id==='googlePhone') return signedIn((await api('/api/google',{...b,credential:googleCredential})).user)

@@ -145,6 +145,7 @@ export async function management(ctx){
       const table=path.endsWith('approve')?'providers':'exemptions'
       const {changes}=await db.run('UPDATE '+table+' SET approved=? WHERE id=?',flag(b.approved),byId(b.id))
       check(changes,'No se encontró la ficha.',404)
+      if(table==='providers')await db.run('UPDATE providers SET suspended=? WHERE id=?',1-flag(b.approved),byId(b.id))
       detail=b.id+' · '+(b.approved?'aprobado':'suspendido')
       break
     }

@@ -3,7 +3,7 @@ import {once} from 'node:events'
 import {readFile} from 'node:fs/promises'
 import {openDb} from './db.mjs'
 import {check} from './util.mjs'
-import {bootstrap, auth, state, currentUser,changePhone} from './auth.mjs'
+import {bootstrap, auth, state, currentUser,changePhone,changePassword} from './auth.mjs'
 import {management} from './management.mjs'
 import {jobsApi} from './jobs.mjs'
 import {createExample} from './example.mjs'
@@ -11,7 +11,7 @@ import {trialPool,trialQuotes} from './trial.mjs'
 import {googleVerifier} from './google.mjs'
 
 const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',webmanifest:'application/manifest+json',png:'image/png'}
-const assets=new Set(['index.html','style.css','app.js','detail.js','panels.js','panels.css','auxilio.svg','mark.svg','manifest.webmanifest','sw.js','icons.js','icon-180.png','icon-192.png','icon-512.png','portada.js','portada.css','mapa.js','mapa.css'])
+const assets=new Set(['index.html','style.css','app.js','detail.js','panels.js','panels.css','auxilio.svg','mark.svg','manifest.webmanifest','sw.js','icons.js','icon-180.png','icon-192.png','icon-512.png','portada.js','portada.css','mapa.js','mapa.css','filtro.js'])
 const accountPaths=['/api/login','/api/register','/api/google','/api/demo','/api/logout']
 function protect(res,secure){
   res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: https://tile.openstreetmap.org")
@@ -109,7 +109,7 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
         if(trial)check(!['/api/register','/api/login','/api/google'].includes(path),'Usá los perfiles ficticios en la demo.',403)
         const ip=req.socket.remoteAddress
         limit('post'+ip,160)
-        if(['/api/register','/api/login','/api/google','/api/phone'].includes(path)) limit('auth'+ip,16)
+        if(['/api/register','/api/login','/api/google','/api/phone','/api/password'].includes(path)) limit('auth'+ip,16)
         body=await parse(req)
       }
       if(trial&&path==='/api/state'&&method==='GET')limit('state'+req.socket.remoteAddress,300)
@@ -130,6 +130,7 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
         }
         check(user,'Ingresá para continuar.',401)
         if(path==='/api/phone'&&method==='POST')return changePhone(tx,user,body)
+        if(path==='/api/password'&&method==='POST')return changePassword(tx,user,body)
         const ctx={db:tx,method,path,user,body}
         if(trial&&method==='POST'&&path==='/api/jobs'&&body.simulate===true){
           ctx.onCreated=id=>trialQuotes(tx,actors,id,body.service.trim())

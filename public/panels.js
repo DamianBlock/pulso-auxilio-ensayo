@@ -115,7 +115,8 @@ export function quoteForm(ctx,job) {
 const inProgress = j => !['completed','cancelled','open'].includes(j.status)
 function jobRow(ctx,j) {
   const pendingOffer = j.status === 'open' && !j.quoted && ctx.state.user.role === 'provider'
-  return `<article class="pa-flex pa-row">
+  const grupo = j.status === 'open' ? 'abierto' : j.status === 'completed' ? 'terminado' : j.status === 'cancelled' ? 'cancelado' : 'curso'
+  return `<article class="pa-flex pa-row" data-estado="${grupo}">
     <div class="pa-stack">
       <div class="pa-line"><h3>${esc(ctx.state.services[j.service] ?? j.service)}</h3>
         ${tag(vehicleName(ctx,j.vehicle_type))}
@@ -239,7 +240,7 @@ function auditDetail(ctx,event) {
 }
 function overview(ctx,data) {
   const m = data.metrics
-  const pending = data.providers.filter(p => !p.approved)
+  const pending = data.providers.filter(p => !p.approved && !p.suspended)
   const open = data.incidents.filter(i => !i.resolution)
   const unverified = data.exemptions.filter(x => !x.approved)
   const queue = (tab,title,count) => `<div class="pa-row pa-flex">
@@ -247,12 +248,13 @@ function overview(ctx,data) {
   const activeJobs = ctx.jobs.filter(inProgress)
   return heading('Resumen de actividad','Totales acumulados del marketplace.',refresh()) +
     `<div class="pa-stats">${stat('Pedidos',m.jobs)}${stat('Buscando prestador',m.open)}${stat('Finalizados',m.completed)}
-      ${stat('Conductores',m.drivers)}${stat('Prestadores habilitados',data.providers.length-pending.length)}</div>
+      ${stat('Conductores',m.drivers)}${stat('Prestadores habilitados',data.providers.filter(p=>p.approved).length)}</div>
     <div class="pa-stats">${stat('Trabajos finalizados',ctx.money(m.volume))}
       ${stat('Comisiones generadas',ctx.money(m.commission))}${stat('Saldo por cobrar',ctx.money(m.balance),true)}</div>
     <div class="pa-grid">${box('Revisión operativa',queue('providers','Fichas sin habilitar',pending.length) +
       queue('providers','Clientes sin acreditar',unverified.length) + queue('incidents','Incidencias abiertas',open.length))}
     ${box('Trabajos en curso',activeJobs.map(j=>jobRow(ctx,j)).join('') || empty('Sin trabajos en curso'))}</div>` +
+    `<label>Filtrar pedidos<select data-filtrar><option value="">Todos</option><option value="abierto">Sin respuesta</option><option value="curso">En curso</option><option value="terminado">Terminados</option><option value="cancelado">Cancelados</option></select></label>` +
     box('Otros pedidos',ctx.jobs.filter(j=>!inProgress(j)).map(j=>jobRow(ctx,j)).join('') || empty('Sin otros pedidos')) +
     box('Registro administrativo',data.audit.map(event => `<div class="pa-row pa-stack"><div class="pa-flex">
       <strong>${esc(auditNames[event.action] ?? event.action)}</strong><small>${esc(ctx.date(event.created_at))}</small></div>
@@ -264,16 +266,17 @@ function approval(kind,x) {
   return form(kind, `<input type="hidden" name="approved" value="${x.approved?0:1}">${submit(label,x.approved ? 'pa-warn':'pa-primary',context)}`,x.id)
 }
 function providers(ctx,data) {
-  const rows = [...data.providers].sort((a,b)=>a.approved-b.approved).map(p => `<article class="pa-row pa-stack">
+  const rows = [...data.providers].sort((a,b)=>a.approved-b.approved).map(p => `<article class="pa-row pa-stack" data-estado="${p.approved ? 'aprobado' : p.suspended ? 'bloqueado' : 'pendiente'}">
     <div class="pa-flex"><div class="pa-line"><h3>${esc(p.name)}</h3>
-      ${tag(p.approved ? (p.available ? 'Disponible' : 'En pausa') : 'Sin habilitar',p.approved ? 'pa-ok':'pa-notice')}</div>
-      ${approval('approve',p)}</div>
+      ${tag(p.approved ? (p.available ? 'Aprobado · disponible' : 'Aprobado · en pausa') : p.suspended ? 'Bloqueado' : 'Pendiente',p.approved ? 'pa-ok':'pa-notice')}</div>
+      ${approval('approve',p)}${p.approved || p.suspended ? '' : form('approve', `<input type="hidden" name="approved" value="0">${submit('Bloquear','pa-warn',p.name)}`,p.id)}</div>
     <p>${esc(p.phone)} · ${esc(zoneName(ctx,p.zone_id))} · ${esc(p.radius_km)} km · ${esc(p.schedule)}</p>
     ${profileSummary(ctx,p)}
     <p>${esc(p.services.map(key => ctx.state.services[key] ?? key).join(' · '))}</p>
     ${p.bio ? `<p>${esc(p.bio)}</p>` : ''}
     <small>${p.review_count > 0 ? Number(p.rating).toLocaleString('es-AR',{maximumFractionDigits:1})+' / 5 ('+esc(p.review_count)+')' : 'Sin reseñas'} · Saldo ${esc(ctx.money(p.balance))}</small></article>`).join('')
   return heading('Prestadores','Revisá cada ficha antes de habilitarla para recibir pedidos.',refresh()) +
+    `<div class="pa-grid"><label>Buscar<input data-buscar type="search" placeholder="Nombre, celular o localidad"></label><label>Estado<select data-filtrar><option value="">Todos</option><option value="pendiente">Pendientes</option><option value="aprobado">Aprobados</option><option value="bloqueado">Bloqueados</option></select></label></div>` +
     box('Fichas recibidas',rows || empty('No hay fichas para revisar')) +
     box('Acreditaciones por canal personal',data.exemptions.map(x=>personalRow(ctx,x,true)).join('') || empty('Sin solicitudes'))
 }

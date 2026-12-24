@@ -94,6 +94,17 @@ function mail(value){
   check(text.length<=254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text),'Revisá el correo electrónico.')
   return text
 }
+// Cambia la contraseña propia y cierra todas las sesiones abiertas.
+export async function changePassword(db,user,body){
+  const record=await db.get('SELECT password_hash,google_sub FROM users WHERE id=?',user.id)
+  check(!record.google_sub,'Tu cuenta entra con Google: la contraseña se administra ahí.',400)
+  check(await matches(body.password,record.password_hash),'La contraseña actual no es correcta.',403)
+  check(body.next!==body.password,'La contraseña nueva tiene que ser distinta.')
+  await db.run('UPDATE users SET password_hash=? WHERE id=?',await hash(body.next),user.id)
+  await db.run('DELETE FROM sessions WHERE user_id=?',user.id)
+  await audit(db,user,'password_changed',user.id)
+  return {ok:true}
+}
 // Corrige el celular propio. Un prestador vuelve a quedar pendiente de aprobación.
 export async function changePhone(db,user,body){
   check(user.role!=='admin','El celular del administrador no se cambia desde acá.',403)

@@ -135,10 +135,10 @@ test('SQLite 002 a 003 conserva el contrato y el cargo, sin inventar la movilida
   const { job, driver, provider, zone, stamp } = data;
   db = await openDb({ filename, url: '' });
   assert.deepEqual((await db.all('SELECT version FROM schema_versions ORDER BY version')).map(r => r.version),
-    ['001','002','003','004','005']);
+    ['001','002','003','004','005','006']);
   const defaults = {
     jobs: { vehicle_type: 'unspecified' },
-    providers: { vehicle_types: '["car"]', transport: 'unspecified' },
+    providers: { vehicle_types: '["car"]', transport: 'unspecified', suspended: 0 },
     quotes: { transport: 'unspecified' },
   };
   for (const [table, row] of Object.entries(before)) {

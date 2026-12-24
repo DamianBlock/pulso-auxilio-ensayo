@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { distance } from './util.mjs';
 
 // PostgreSQL and SQLite use the same keys, amounts and date representations.
-const migrations = ['001', '002', '003', '004', '005'];
+const migrations = ['001', '002', '003', '004', '005', '006'];
 const script = name => readFileSync(new URL('../db/' + name + '.sql', import.meta.url), 'utf8');
 
 async function migrate(tx, exec) {
