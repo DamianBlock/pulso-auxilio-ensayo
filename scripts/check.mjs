@@ -79,6 +79,7 @@ try {
   const assets = new Set(globSync('*.{html,css,js,svg,webmanifest,png,ico}', { cwd: 'public' }))
   function checkReference(ref, from) {
     if (ref.startsWith('#') || ref.startsWith('data:') || ref.includes('${')) return
+    if (ref === 'https://accounts.google.com/gsi/client') return // único script externo: acceso con Google
     const url = new URL(ref, app.origin + '/' + from)
     assert(url.origin === app.origin && (url.pathname === '/' || assets.has(url.pathname.slice(1))),
       'Recurso desconocido en ' + from + ' → ' + ref)

@@ -103,7 +103,7 @@ test('la actualización de SQLite 001 a 003 conserva condiciones y respaldos his
     const app=await start({filename,url:'',listen:false})
     try{
       const {db}=app
-      assert.deepEqual((await db.all('SELECT version FROM schema_versions ORDER BY version')).map(x=>x.version),['001','002','003','004'])
+      assert.deepEqual((await db.all('SELECT version FROM schema_versions ORDER BY version')).map(x=>x.version),['001','002','003','004','005'])
       assert.equal((await db.get('SELECT count(*) AS n FROM settings_history')).n,1)
       const {actor_id,...snapshot}=await db.get('SELECT * FROM settings_history')
       const {id,...active}=await db.get('SELECT * FROM settings')

@@ -94,8 +94,8 @@ function mail(value){
   check(text.length<=254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text),'Revisá el correo electrónico.')
   return text
 }
-export async function auth({db,req,res,path,body,actors,secure}){
-  let user=null, registration, email
+export async function auth({db,req,res,path,body,actors,secure,google}){
+  let user=null, registration, email, sub
   if(path==='/api/demo'){
     user=actors.get(body.as)
     check(user,'Perfil de práctica no disponible.',404)
@@ -103,6 +103,18 @@ export async function auth({db,req,res,path,body,actors,secure}){
     check(['provider','driver'].includes(body.role),'Rol no permitido.',403)
     registration=[body.role,str(body.name,2,80,'Nombre'),phone(body.phone),await hash(body.password)]
     email=body.email?mail(body.email):null
+  }else if(path==='/api/google'){
+    check(google,'El ingreso con Google no está disponible.',404)
+    const who=await google(body.credential)
+    const record=await db.get('SELECT id,name,phone,role FROM users WHERE google_sub=?',who.sub)
+    if(record)user={...record}
+    else if(!body.phone)return {user:null,needs_phone:true}
+    else{
+      check(['provider','driver'].includes(body.role),'Rol no permitido.',403)
+      registration=[body.role,who.name,phone(body.phone),await hash(token())]
+      email=who.email
+      sub=who.sub
+    }
   }else if(path==='/api/login'){
     const login=String(body.phone??'')
     const record=login.includes('@')?await db.get('SELECT * FROM users WHERE email=?',mail(login))
@@ -119,9 +131,14 @@ export async function auth({db,req,res,path,body,actors,secure}){
         if(terms.registration_cents||terms.monthly_cents) check(body.terms_at===terms.updated_at,
           'Revisá y aceptá las tarifas vigentes antes de registrarte.',409)
       }
-      if(email)check(!await tx.get('SELECT id FROM users WHERE email=?',email),'El correo ya está registrado.',409)
+      if(email&&await tx.get('SELECT id FROM users WHERE email=?',email)){
+        // Un correo cargado a mano no está verificado: no se unen las cuentas.
+        check(sub,'El correo ya está registrado.',409)
+        email=null
+      }
       user=await insertUser(tx,...registration)
       if(email)await tx.run('UPDATE users SET email=? WHERE id=?',email,user.id)
+      if(sub)await tx.run('UPDATE users SET google_sub=? WHERE id=?',sub,user.id)
     }
     await tx.run('DELETE FROM sessions WHERE id=? OR expires_at<=?',sid(req),now())
     if(user) await tx.run('INSERT INTO sessions(id,user_id,expires_at) VALUES (?,?,?)',

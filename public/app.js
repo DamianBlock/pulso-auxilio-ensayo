@@ -244,8 +244,40 @@ function login(kind='login',join=false){
     <label>Contraseña<input name="password" autocomplete="${signup?'new-password':'current-password'}" type="password" minlength="10" maxlength="128" placeholder="Mínimo 10 caracteres" required></label>
     ${join&&(terms.registration_cents||terms.monthly_cents)?`<label class="inline"><input type="checkbox" name="terms_at" value="${terms.updated_at}" required>Acepto las tarifas indicadas</label>`:''}
     <button class="btn">${signup?'Crear cuenta':'Ingresar'}</button></form>
+    ${state.google_client_id?'<div id="google"></div>':''}
     <button class="link" data-act="${signup?'login':'register'}">${signup?'Ya tengo cuenta':'Crear cuenta de conductor'}</button>
     ${state.demo?'<button class="btn secondary" data-act="demo">Usar perfiles de práctica</button>':''}`)
+  if(state.google_client_id)googleButton(join)
+}
+let googleScript,googleCredential
+async function googleButton(join){
+  googleScript??=new Promise((resolve,reject)=>{
+    const script=document.createElement('script')
+    script.src='https://accounts.google.com/gsi/client'
+    script.onload=resolve
+    script.onerror=()=>{googleScript=null;script.remove();reject()}
+    document.head.append(script)
+  })
+  try{await googleScript}catch{return toast('No se pudo cargar el acceso con Google.')}
+  const box=modal.querySelector('#google')
+  if(!box)return
+  google.accounts.id.initialize({client_id:state.google_client_id,callback:async({credential})=>{
+    try{
+      googleCredential=credential
+      const result=await api('/api/google',{credential})
+      if(result.user)return signedIn(result.user)
+      googlePhone(join)
+    }catch(error){toast(error.message)}
+  }})
+  google.accounts.id.renderButton(box,{theme:'outline',size:'large',text:'continue_with',locale:'es-419',width:Math.min(box.clientWidth||320,400)})
+}
+function googlePhone(join){
+  const terms=state.settings,paid=join&&(terms.registration_cents||terms.monthly_cents)
+  dialog(join?'Sumate como prestador':'Falta tu celular',`<form id="googlePhone" class="stack">
+    <input type="hidden" name="role" value="${join?'provider':'driver'}">
+    <label>Celular con código de área<input name="phone" type="tel" autocomplete="tel" placeholder="381 555 1234" required maxlength="35"></label>
+    ${paid?`<p class="notice">Alta ${money(terms.registration_cents)} · Mensualidad ${money(terms.monthly_cents)} · Coordinación manual.</p><label class="inline"><input type="checkbox" name="terms_at" value="${terms.updated_at}" required>Acepto las tarifas indicadas</label>`:''}
+    <button class="btn">Crear cuenta</button></form>`)
 }
 function confirmRequest(){
   if(!draft)return
@@ -460,6 +492,7 @@ if(typeof document!=='undefined'){
     const b=Object.fromEntries(new FormData(f))
     guard(async()=>{
       if(f.id==='zones'){zoneId=b.zone_id;modal.close();return refresh()}
+      if(f.id==='googlePhone') return signedIn((await api('/api/google',{...b,credential:googleCredential})).user)
       if(f.id==='auth') return signedIn((await api('/api/'+f.dataset.kind,b)).user)
       if(f.id==='request'){
         if(!Object.hasOwn(state.vehicle_types,b.vehicle_type))return toast('Elegí si el servicio es para un auto o una moto.')

@@ -8,10 +8,11 @@ import {management} from './management.mjs'
 import {jobsApi} from './jobs.mjs'
 import {createExample} from './example.mjs'
 import {trialPool,trialQuotes} from './trial.mjs'
+import {googleVerifier} from './google.mjs'
 
 const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',webmanifest:'application/manifest+json',png:'image/png'}
 const assets=new Set(['index.html','style.css','app.js','detail.js','panels.js','panels.css','auxilio.svg','mark.svg','manifest.webmanifest','sw.js','icons.js','icon-180.png','icon-192.png','icon-512.png','portada.js','portada.css'])
-const accountPaths=['/api/login','/api/register','/api/demo','/api/logout']
+const accountPaths=['/api/login','/api/register','/api/google','/api/demo','/api/logout']
 function protect(res,secure){
   res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:")
   res.setHeader('X-Content-Type-Options','nosniff')
@@ -53,7 +54,8 @@ function limiter(){
     check(++record.count<=cap,'Demasiados intentos. Reintentá en un minuto.',429)
   }
 }
-export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,example=false,listen=true,publicOrigin='',admin,production=false,trial=false}={}){
+export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,example=false,listen=true,publicOrigin='',admin,production=false,trial=false,googleClientId='',googleKeys}={}){
+  const google=googleClientId&&!demo?googleVerifier(googleClientId,googleKeys):null
   check(!example || demo,'El ejemplo solo está disponible en la demo.')
   if(trial)check(demo&&example&&!production&&!url&&!admin&&(!filename||filename===':memory:')&&publicOrigin.startsWith('https://'),
     'El ensayo web requiere HTTPS y ejemplos aislados, sin base persistente ni administrador externo.')
@@ -76,6 +78,11 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
   let origin=publicOrigin||'http://'+host+':'+(port||4310)
   const server=createServer({requestTimeout:20000,headersTimeout:10000},async (req,res)=>{
     protect(res,secure)
+    if(google){
+      const gsi='https://accounts.google.com/gsi/'
+      res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy')+`; script-src 'self' ${gsi}client; frame-src ${gsi}; connect-src 'self' ${gsi}; style-src 'self' ${gsi}style`)
+      res.setHeader('Referrer-Policy','strict-origin-when-cross-origin')
+    }
     let scope
     if(trial){
       res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()')
@@ -99,21 +106,22 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
       let body={}
       if(method==='POST'){
         check(req.headers.origin===origin,'Origen no autorizado.',403)
-        if(trial)check(!['/api/register','/api/login'].includes(path),'Usá los perfiles ficticios en la demo.',403)
+        if(trial)check(!['/api/register','/api/login','/api/google'].includes(path),'Usá los perfiles ficticios en la demo.',403)
         const ip=req.socket.remoteAddress
         limit('post'+ip,160)
-        if(['/api/register','/api/login'].includes(path)) limit('auth'+ip,16)
+        if(['/api/register','/api/login','/api/google'].includes(path)) limit('auth'+ip,16)
         body=await parse(req)
       }
       if(trial&&path==='/api/state'&&method==='GET')limit('state'+req.socket.remoteAddress,300)
       scope=trial?await pool.acquire(req,res,path):local
       const {db,actors,examples}=scope
-      if(method==='POST'&&accountPaths.includes(path))return send(res,await auth({db,path,body,actors,secure,req,res}))
+      if(method==='POST'&&accountPaths.includes(path))return send(res,await auth({db,path,body,actors,secure,req,res,google}))
       const dispatch=async tx=>{
         const user=await currentUser(tx,req)
         if(path==='/api/state'&&method==='GET'){
           const view=await state(tx,user,demo)
           if(trial)view.trial=true
+          if(google)view.google_client_id=googleClientId
           if(examples){
             view.example_job_id=examples.car
             view.example_moto_job_id=examples.moto
@@ -152,7 +160,7 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
 if(import.meta.main){
   const e=process.env, demo=process.argv.includes('--demo')
   const app=await start({demo,example:process.argv.includes('--example'),host:e.HOST||'127.0.0.1',port:Number(e.PORT||4310),url:demo?'':e.DATABASE_URL,
-    publicOrigin:e.PUBLIC_ORIGIN,production:e.NODE_ENV==='production',admin:{phone:e.ADMIN_PHONE,password:e.ADMIN_PASSWORD}})
+    publicOrigin:e.PUBLIC_ORIGIN,googleClientId:e.GOOGLE_CLIENT_ID,production:e.NODE_ENV==='production',admin:{phone:e.ADMIN_PHONE,password:e.ADMIN_PASSWORD}})
   console.log('DaleGo | '+(demo?'Práctica local en memoria':'Modo persistente')+' | '+app.origin)
   for(const signal of ['SIGTERM','SIGINT']) process.once(signal,async()=>{await app.close();process.exit(0)})
 }
