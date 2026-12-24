@@ -81,7 +81,7 @@ export function detail(ctx,data){
     <div class="columns">
     <div class="stack">
     ${block(e(vehicleLabel(state,j)),`<p class="prose">${e(j.description)}</p><div class="inline">${icon('pin',18)} ${e(j.zone_name)}${j.address?' · '+e(j.address):''}${j.distance_km!=null?' · aprox. '+e(j.distance_km)+' km':''}</div>
-    ${j.lat!=null?`<small>Ubicación de referencia · ${j.lat.toFixed(5)}, ${j.lon.toFixed(5)}</small>`:''}
+    ${j.lat!=null?`<a class="link" href="https://www.google.com/maps/search/?api=1&query=${j.lat},${j.lon}" target="_blank" rel="noopener noreferrer">Abrir ubicación en el mapa · ${j.lat.toFixed(5)}, ${j.lon.toFixed(5)}</a>`:''}
     ${j.personal_provider_id?'<span class="badge">Canal propio acreditado</span>':''}
     ${move}`)}
     ${provider&&open&&!quotes.length?quoteForm(ctx,j):''}

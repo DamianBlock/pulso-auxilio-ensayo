@@ -1,0 +1,8 @@
+dialog.mapa{width:min(560px,94vw);padding:16px;border:0;border-radius:18px}
+dialog.mapa .btn{width:100%;margin-top:8px}
+.mapa-vista{position:relative;height:min(55vh,420px);overflow:hidden;border-radius:12px;background:#dde3e8;touch-action:none;cursor:grab}
+.mapa-capa img{position:absolute;width:256px;height:256px;max-width:none;user-select:none}
+.mapa-puntero{position:absolute;left:50%;top:50%;transform:translate(-50%,-90%);font-size:36px;pointer-events:none}
+.mapa-zoom{position:absolute;right:8px;top:8px;display:grid;gap:6px}
+.mapa-zoom button{width:40px;height:40px;font-size:22px;border-radius:8px;border:1px solid #999;background:#fff;color:#10233c}
+.mapa-credito{position:absolute;right:4px;bottom:2px;font-size:11px;background:#fffc;color:#10233c;padding:1px 4px}

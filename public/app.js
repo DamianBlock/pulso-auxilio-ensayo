@@ -212,7 +212,7 @@ function request(service){
       <label>${esc(prompts[service]||'¿Qué necesitás resolver?')}<textarea name="description" rows="3" required minlength="3" maxlength="800" placeholder="${esc(hints.description)}">${esc(draft.description)}</textarea></label>
       <small>Estos datos son visibles para prestadores compatibles. Evitá incluir teléfonos, patentes o direcciones.</small>
       </section>
-      <section class="card stack"><div class="flex"><h2>Ubicación</h2>${state.trial?'':`<button class="btn secondary" type="button" data-act="gps">${icon('gps',17)} Usar GPS</button>`}</div>
+      <section class="card stack"><div class="flex"><h2>Ubicación</h2>${state.trial?'':`<button class="btn secondary" type="button" data-act="gps">${icon('gps',17)} Usar GPS</button><button class="btn secondary" type="button" data-act="mapa">Marcar en el mapa</button>`}</div>
       <label>Localidad<select name="zone_id" required><option value="">Elegí una localidad</option>${options(selected)}</select></label>
       <small id="geoStatus">${draft.lat!=null?'Ubicación GPS guardada para este pedido.':'Sin GPS, la búsqueda usa el centro de la localidad como referencia.'}</small>
       <label>${state.trial?'Punto de encuentro ficticio':'Dirección exacta o punto de encuentro'}<input name="address" value="${esc(draft.address)}" required minlength="3" maxlength="200" placeholder="${state.trial?'Ej. Portón azul de práctica':'Calle, altura y una referencia'}" autocomplete="off"></label>
@@ -340,6 +340,22 @@ export function chooseZone(f,draft){
   draft.lat=draft.lon=null
   f.querySelector('#geoStatus').textContent='La búsqueda usa el centro de la localidad como referencia.'
 }
+async function marcarEnMapa(){
+  const f=$('#request'),picker=f.elements.zone_id,el=f.querySelector('#geoStatus')
+  const zona=state.zones.find(z=>z.id===picker.value)||state.zones[0]
+  const {elegirPunto}=await import('./mapa.js')
+  const punto=await elegirPunto(draft.lat!=null?draft:zona)
+  if(!punto||!f.isConnected)return
+  delete f.dataset.locating
+  const r=Math.PI/180,km=z=>12742.0176*Math.asin(Math.sqrt(Math.sin((punto.lat-z.lat)*r/2)**2+Math.cos(punto.lat*r)*Math.cos(z.lat*r)*Math.sin((punto.lon-z.lon)*r/2)**2))
+  const cercana=state.zones.filter(z=>km(z)<=z.radius_km).sort((a,b)=>km(a)-km(b))[0]
+  if(!cercana){el.textContent='Ese punto está fuera de las localidades con cobertura.';return}
+  picker.value=draft.zone_id=cercana.id
+  draft.lat=punto.lat;draft.lon=punto.lon
+  const direccion=f.elements.address
+  if(direccion&&!direccion.value.trim()){direccion.value='Punto marcado en el mapa';direccion.dispatchEvent(new Event('input',{bubbles:true}))}
+  el.textContent='Punto marcado en el mapa. Agregá una referencia en la dirección (ruta, kilómetro, algo que se vea).'
+}
 function ctx(tab,jobs){return {state,tab,jobs,esc,api,date,money,status,go,refresh,toast}}
 async function refresh(quiet=false){
   const version=++rev
@@ -433,6 +449,7 @@ if(typeof document!=='undefined'){
           toast('Datos de práctica cargados. Podés editarlos antes de confirmar.')
           return
         }
+        case 'mapa':return marcarEnMapa()
         case 'close':return modal.close()
         case 'refresh':return refresh()
         case 'demo':return renderDemo()
