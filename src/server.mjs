@@ -3,7 +3,7 @@ import {once} from 'node:events'
 import {readFile} from 'node:fs/promises'
 import {openDb} from './db.mjs'
 import {check} from './util.mjs'
-import {bootstrap, auth, state, currentUser} from './auth.mjs'
+import {bootstrap, auth, state, currentUser,changePhone} from './auth.mjs'
 import {management} from './management.mjs'
 import {jobsApi} from './jobs.mjs'
 import {createExample} from './example.mjs'
@@ -109,7 +109,7 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
         if(trial)check(!['/api/register','/api/login','/api/google'].includes(path),'Usá los perfiles ficticios en la demo.',403)
         const ip=req.socket.remoteAddress
         limit('post'+ip,160)
-        if(['/api/register','/api/login','/api/google'].includes(path)) limit('auth'+ip,16)
+        if(['/api/register','/api/login','/api/google','/api/phone'].includes(path)) limit('auth'+ip,16)
         body=await parse(req)
       }
       if(trial&&path==='/api/state'&&method==='GET')limit('state'+req.socket.remoteAddress,300)
@@ -129,6 +129,7 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
           return view
         }
         check(user,'Ingresá para continuar.',401)
+        if(path==='/api/phone'&&method==='POST')return changePhone(tx,user,body)
         const ctx={db:tx,method,path,user,body}
         if(trial&&method==='POST'&&path==='/api/jobs'&&body.simulate===true){
           ctx.onCreated=id=>trialQuotes(tx,actors,id,body.service.trim())

@@ -1,7 +1,7 @@
 import {randomBytes, scrypt, timingSafeEqual, createHash} from 'node:crypto'
 import {promisify} from 'node:util'
 import config from '../config/defaults.json' with {type:'json'}
-import {check, id, now, str, phone, SERVICES, VEHICLE_TYPES, TRANSPORTS, settingsOf, recordSettings, profileRow} from './util.mjs'
+import {check, id, now, str, phone, SERVICES, VEHICLE_TYPES, TRANSPORTS, settingsOf, recordSettings, profileRow, audit} from './util.mjs'
 
 const derive=promisify(scrypt)
 const key=(pass,salt)=>derive(pass,salt,64,{N:131072,r:8,p:1,maxmem:160*1024*1024})
@@ -93,6 +93,23 @@ function mail(value){
   const text=String(value).trim().toLowerCase()
   check(text.length<=254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text),'Revisá el correo electrónico.')
   return text
+}
+// Corrige el celular propio. Un prestador vuelve a quedar pendiente de aprobación.
+export async function changePhone(db,user,body){
+  check(user.role!=='admin','El celular del administrador no se cambia desde acá.',403)
+  const record=await db.get('SELECT password_hash,google_sub FROM users WHERE id=?',user.id)
+  if(!record.google_sub)check(await matches(body.password,record.password_hash),'La contraseña no es correcta.',403)
+  const number=phone(body.phone)
+  if(number===user.phone)return {ok:true}
+  check(!await db.get('SELECT id FROM users WHERE phone=?',number),'El celular ya está registrado.',409)
+  if(user.role==='provider'){
+    check(!await db.get("SELECT id FROM jobs WHERE provider_id=? AND status NOT IN ('completed','cancelled')",user.id),
+      'Terminá los trabajos en curso antes de cambiar tu celular.',409)
+    await db.run('UPDATE providers SET approved=0 WHERE id=?',user.id)
+  }
+  await db.run('UPDATE users SET phone=? WHERE id=?',number,user.id)
+  await audit(db,user,'phone_changed',user.id)
+  return {ok:true}
 }
 export async function auth({db,req,res,path,body,actors,secure,google}){
   let user=null, registration, email, sub
