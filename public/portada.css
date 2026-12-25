@@ -2,3 +2,6 @@
 .portada-pasos{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
 .portada .btn{justify-self:start}
 @media (display-mode:standalone){.portada{display:none}}
+.ojo{position:relative;display:block}
+.ojo input{width:100%;box-sizing:border-box;padding-right:52px}
+.ojo button{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:40px;border:0;background:none;font-size:20px;cursor:pointer}
