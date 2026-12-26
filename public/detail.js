@@ -85,6 +85,7 @@ export function detail(ctx,data){
     ${j.personal_provider_id?'<span class="badge">Canal propio acreditado</span>':''}
     ${move}`)}
     ${provider&&open&&!quotes.length?quoteForm(ctx,j):''}
+    ${driver&&open&&!quotes.length&&!ctx.state.demo?`<section class="card stack" data-busqueda="${j.created_at}" data-pedido="${j.id}"><p role="status">Buscando un prestador…</p><button type="button" class="btn" data-reintentar="${j.id}" hidden>Volver a buscar</button></section>`:''}
     ${list.length?block(c?'Presupuesto elegido':provider?'Tu presupuesto':'Propuestas recibidas · '+list.length,
       terms+list.map(proposal).join('')):open&&!provider?block('Esperando propuestas',`<p>El pedido está abierto. La asistencia se confirma cuando elegís un presupuesto.</p>
       ${state.demo?'<button class="btn secondary" data-act="demo">Cambiar a prestador para cotizar</button>':''}`):''}

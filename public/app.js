@@ -168,6 +168,20 @@ export function requestPayload(draft,zone){
 }
 // Al cambiar de vehículo se preservan el texto que ya escribió la persona,
 // la ubicación y el canal elegido. Los ejemplos sin editar se adaptan al tipo.
+function frasesPara(service,type){
+  const v=type==='moto'?'La moto':type==='car'?'El auto':'El vehículo'
+  const frases={
+    tire:['Pinché una rueda','Se reventó la cubierta','La rueda pierde aire'],
+    battery:[v+' no arranca','La batería está descargada','No enciende el tablero'],
+    fuel:['Me quedé sin nafta','Me quedé sin gasoil'],
+    mechanic:[v+' no arranca',v+' se apagó andando','Se cortó un cable o una cadena','Hace un ruido raro'],
+    tow:['Necesito llevarlo a un taller','Quedó varado y no se mueve','Tuve un choque leve'],
+    locksmith:['Perdí la llave','La llave quedó adentro','La cerradura está trabada'],
+    electrical:['No andan las luces','Salta un fusible'],
+    scan:['Se prendió una luz en el tablero']
+  }
+  return frases[service]||[]
+}
 export function requestHints(service,type){
   if(!type)return {label:'Marca y modelo',model:'Ej. Honda Wave o Fiat Palio',description:'Contanos qué necesitás y qué repuestos tenés.'}
   const moto=type==='moto'
@@ -209,6 +223,7 @@ function request(service){
       </fieldset>
       ${state.trial?`<button type="button" class="btn secondary" data-act="fill-example">Completar con datos de ejemplo</button>`:''}
       <label><span id="vehicleLabel">${esc(hints.label)}</span><input name="vehicle" value="${esc(draft.vehicle)}" required minlength="2" maxlength="100" placeholder="${esc(hints.model)}"></label>
+      <div class="frases" role="group" aria-label="Frases rápidas">${frasesPara(service,draft.vehicle_type).map(t=>`<button type="button" data-frase="${esc(t)}">${esc(t)}</button>`).join('')}</div>
       <label>${esc(prompts[service]||'¿Qué necesitás resolver?')}<textarea name="description" rows="3" required minlength="3" maxlength="800" placeholder="${esc(hints.description)}">${esc(draft.description)}</textarea></label>
       <small>Estos datos son visibles para prestadores compatibles. Evitá incluir teléfonos, patentes o direcciones.</small>
       </section>
@@ -236,7 +251,7 @@ function login(kind='login',join=false){
   const signup=kind==='register',terms=state.settings
   const provider=join?`<p class="notice">${terms.registration_cents||terms.monthly_cents?'Alta '+money(terms.registration_cents)+' · Mensualidad '+money(terms.monthly_cents)+' · Coordinación manual.':'Registro gratis y sin mensualidad.'}
     Comisión vigente ${terms.commission_enabled&&!(Date.parse(terms.promo_until)>Date.now())?String(terms.commission_bps/100).replace('.',',')+' %':'desactivada'}. No se aplica sobre repuestos ni materiales.</p>`:''
-  dialog(signup?(join?'Sumate como prestador':'Creá tu cuenta de conductor'):'Ingresá a tu cuenta',
+  dialog(signup?(join?'Sumate como prestador':route().startsWith('request/')?'¿A quién tiene que buscar el prestador?':'Creá tu cuenta de conductor'):'Ingresá a tu cuenta',
     `<form id="auth" class="stack" data-kind="${kind}">
     ${provider}${signup?`<input type="hidden" name="role" value="${join?'provider':'driver'}"><label>${join?'Nombre o negocio':'Nombre'}<input name="name" autocomplete="name" minlength="2" maxlength="80" required></label>`:''}
     <label>${signup?'Celular con código de área':'Celular o correo'}<input name="phone" type="${signup?'tel':'text'}" autocomplete="${signup?'tel':'username'}" placeholder="381 555 1234" required maxlength="254"></label>
@@ -330,6 +345,7 @@ export function locateRequest(f,draft,zones,geolocation){
     picker.value=draft.zone_id=candidates[0][0].id
     draft.lat=lat;draft.lon=lon
     el.textContent='GPS activo · Precisión aproximada de '+Math.round(coords.accuracy)+' m. Confirmá la dirección.'
+    f.dispatchEvent?.(new Event('gps-listo',{bubbles:true}))
   }
   try{geolocation.getCurrentPosition(located,unavailable,{timeout:10000,enableHighAccuracy:true})}
   catch{unavailable()}
