@@ -260,6 +260,19 @@ function overview(ctx,data) {
       <strong>${esc(auditNames[event.action] ?? event.action)}</strong><small>${esc(ctx.date(event.created_at))}</small></div>
       <p>${esc(auditDetail(ctx,event))}</p><small>Operador · ${esc(event.actor_name ?? event.actor_id)}</small></div>`).join('') || empty('Sin cambios registrados'))
 }
+function documentos(p) {
+  const c = JSON.parse(p.checks || '{}'), hoy = new Date().toLocaleDateString('en-CA')
+  const nombres = {dni:'DNI', foto:'Foto', licencia:'Licencia', cedula:'Cédula', seguro:'Seguro'}
+  const vencidos = ['licencia','cedula','seguro'].filter(k => c[k] && c[k] < hoy).map(k => nombres[k])
+  const faltan = Object.keys(nombres).filter(k => !c[k]).map(k => nombres[k])
+  const resumen = vencidos.length ? 'Vencido: ' + vencidos.join(', ') : faltan.length ? 'Falta: ' + faltan.join(', ') : 'Documentación al día'
+  return `<details><summary>${esc(resumen)}</summary>${form('verify', `
+    ${check('Vi el DNI','dni',c.dni)}${check('La foto o la persona coincide','foto',c.foto)}
+    ${field('Licencia vence','licencia',c.licencia,'type="date"')}
+    ${field('Cédula del vehículo vence','cedula',c.cedula,'type="date"')}
+    ${field('Seguro vence','seguro',c.seguro,'type="date"')}
+    ${submit('Guardar verificación','pa-primary',p.name)}`, p.id)}</details>`
+}
 function approval(kind,x) {
   const label = kind === 'approve' ? (x.approved ? 'Suspender ficha':'Habilitar ficha') : (x.approved ? 'Revocar':'Acreditar')
   const context = x.name ?? x.driver_name+' con '+x.provider_name
@@ -269,7 +282,7 @@ function providers(ctx,data) {
   const rows = [...data.providers].sort((a,b)=>a.approved-b.approved).map(p => `<article class="pa-row pa-stack" data-estado="${p.approved ? 'aprobado' : p.suspended ? 'bloqueado' : 'pendiente'}">
     <div class="pa-flex"><div class="pa-line"><h3>${esc(p.name)}</h3>
       ${tag(p.approved ? (p.available ? 'Aprobado · disponible' : 'Aprobado · en pausa') : p.suspended ? 'Bloqueado' : 'Pendiente',p.approved ? 'pa-ok':'pa-notice')}</div>
-      ${approval('approve',p)}${p.approved || p.suspended ? '' : form('approve', `<input type="hidden" name="approved" value="0">${submit('Bloquear','pa-warn',p.name)}`,p.id)}</div>
+      ${documentos(p)}${approval('approve',p)}${p.approved || p.suspended ? '' : form('approve', `<input type="hidden" name="approved" value="0">${submit('Bloquear','pa-warn',p.name)}`,p.id)}</div>
     <p>${esc(p.phone)} · ${esc(zoneName(ctx,p.zone_id))} · ${esc(p.radius_km)} km · ${esc(p.schedule)}</p>
     ${profileSummary(ctx,p)}
     <p>${esc(p.services.map(key => ctx.state.services[key] ?? key).join(' · '))}</p>

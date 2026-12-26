@@ -122,7 +122,7 @@ export async function changePhone(db,user,body){
   await audit(db,user,'phone_changed',user.id)
   return {ok:true}
 }
-export async function auth({db,req,res,path,body,actors,secure,google}){
+export async function auth({db,req,res,path,body,actors,secure,google,requireConsent}){
   let user=null, registration, email, sub
   if(path==='/api/demo'){
     user=actors.get(body.as)
@@ -167,6 +167,9 @@ export async function auth({db,req,res,path,body,actors,secure,google}){
       user=await insertUser(tx,...registration)
       if(email)await tx.run('UPDATE users SET email=? WHERE id=?',email,user.id)
       if(sub)await tx.run('UPDATE users SET google_sub=? WHERE id=?',sub,user.id)
+      if(requireConsent)check(body.accept==='si'&&(registration[0]!=='provider'||body.accept_docs==='si'),
+        'Para crear la cuenta tenés que aceptar los términos y la privacidad.')
+      if(body.accept==='si')await tx.run('UPDATE users SET terms_version=?,terms_accepted=? WHERE id=?','2026-12-borrador',new Date().toISOString(),user.id)
     }
     await tx.run('DELETE FROM sessions WHERE id=? OR expires_at<=?',sid(req),now())
     if(user) await tx.run('INSERT INTO sessions(id,user_id,expires_at) VALUES (?,?,?)',

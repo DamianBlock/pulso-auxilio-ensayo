@@ -258,11 +258,16 @@ function login(kind='login',join=false){
     ${signup?'<label>Correo (opcional)<input name="email" type="email" autocomplete="email" maxlength="254"></label>':''}
     <label>Contraseña<input name="password" autocomplete="${signup?'new-password':'current-password'}" type="password" minlength="10" maxlength="128" placeholder="Mínimo 10 caracteres" required></label>
     ${join&&(terms.registration_cents||terms.monthly_cents)?`<label class="inline"><input type="checkbox" name="terms_at" value="${terms.updated_at}" required>Acepto las tarifas indicadas</label>`:''}
-    <button class="btn">${signup?'Crear cuenta':'Ingresar'}</button></form>
+    ${signup?aceptacion(join):''}<button class="btn">${signup?'Crear cuenta':'Ingresar'}</button></form>
     ${state.google_client_id?'<div id="google"></div>':''}
     <button class="link" data-act="${signup?'login':'register'}">${signup?'Ya tengo cuenta':'Crear cuenta de conductor'}</button>
     ${state.demo?'<button class="btn secondary" data-act="demo">Usar perfiles de práctica</button>':''}`)
   if(state.google_client_id)googleButton(join)
+}
+function aceptacion(provider){
+  if(state.demo||state.trial)return ''
+  return `<label class="inline"><input type="checkbox" name="accept" value="si" required><span>Acepto los <a href="/legal.html" target="_blank">términos y la política de privacidad</a>, y que mis datos se guarden en servidores de Estados Unidos.</span></label>
+    ${provider?'<label class="inline"><input type="checkbox" name="accept_docs" value="si" required><span>Acepto que DaleGo verifique mi identidad, licencia, cédula y seguro, y anote sus vencimientos.</span></label>':''}`
 }
 let googleScript,googleCredential
 async function googleButton(join){
@@ -292,7 +297,7 @@ function googlePhone(join){
     <input type="hidden" name="role" value="${join?'provider':'driver'}">
     <label>Celular con código de área<input name="phone" type="tel" autocomplete="tel" placeholder="381 555 1234" required maxlength="35"></label>
     ${paid?`<p class="notice">Alta ${money(terms.registration_cents)} · Mensualidad ${money(terms.monthly_cents)} · Coordinación manual.</p><label class="inline"><input type="checkbox" name="terms_at" value="${terms.updated_at}" required>Acepto las tarifas indicadas</label>`:''}
-    <button class="btn">Crear cuenta</button></form>`)
+    ${aceptacion(join)}<button class="btn">Crear cuenta</button></form>`)
 }
 function confirmRequest(){
   if(!draft)return

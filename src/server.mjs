@@ -11,7 +11,7 @@ import {trialPool,trialQuotes} from './trial.mjs'
 import {googleVerifier} from './google.mjs'
 
 const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',webmanifest:'application/manifest+json',png:'image/png'}
-const assets=new Set(['index.html','style.css','app.js','detail.js','panels.js','panels.css','auxilio.svg','mark.svg','manifest.webmanifest','sw.js','icons.js','icon-180.png','icon-192.png','icon-512.png','portada.js','portada.css','mapa.js','mapa.css','filtro.js','ojo.js','pedido.js'])
+const assets=new Set(['index.html','style.css','app.js','detail.js','panels.js','panels.css','auxilio.svg','mark.svg','manifest.webmanifest','sw.js','icons.js','icon-180.png','icon-192.png','icon-512.png','portada.js','portada.css','mapa.js','mapa.css','filtro.js','ojo.js','pedido.js','legal.html'])
 const accountPaths=['/api/login','/api/register','/api/google','/api/demo','/api/logout']
 function protect(res,secure){
   res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: https://tile.openstreetmap.org")
@@ -54,7 +54,7 @@ function limiter(){
     check(++record.count<=cap,'Demasiados intentos. Reintentá en un minuto.',429)
   }
 }
-export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,example=false,listen=true,publicOrigin='',admin,production=false,trial=false,googleClientId='',googleKeys}={}){
+export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,example=false,listen=true,publicOrigin='',admin,production=false,trial=false,googleClientId='',googleKeys,requireConsent=false}={}){
   const google=googleClientId&&!demo?googleVerifier(googleClientId,googleKeys):null
   check(!example || demo,'El ejemplo solo está disponible en la demo.')
   if(trial)check(demo&&example&&!production&&!url&&!admin&&(!filename||filename===':memory:')&&publicOrigin.startsWith('https://'),
@@ -115,7 +115,7 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
       if(trial&&path==='/api/state'&&method==='GET')limit('state'+req.socket.remoteAddress,300)
       scope=trial?await pool.acquire(req,res,path):local
       const {db,actors,examples}=scope
-      if(method==='POST'&&accountPaths.includes(path))return send(res,await auth({db,path,body,actors,secure,req,res,google}))
+      if(method==='POST'&&accountPaths.includes(path))return send(res,await auth({db,path,body,actors,secure,req,res,google,requireConsent}))
       const dispatch=async tx=>{
         const user=await currentUser(tx,req)
         if(path==='/api/state'&&method==='GET'){
@@ -161,7 +161,7 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
 }
 if(import.meta.main){
   const e=process.env, demo=process.argv.includes('--demo')
-  const app=await start({demo,example:process.argv.includes('--example'),host:e.HOST||'127.0.0.1',port:Number(e.PORT||4310),url:demo?'':e.DATABASE_URL,
+  const app=await start({requireConsent:!demo,demo,example:process.argv.includes('--example'),host:e.HOST||'127.0.0.1',port:Number(e.PORT||4310),url:demo?'':e.DATABASE_URL,
     publicOrigin:e.PUBLIC_ORIGIN,googleClientId:e.GOOGLE_CLIENT_ID,production:e.NODE_ENV==='production',admin:{phone:e.ADMIN_PHONE,password:e.ADMIN_PASSWORD}})
   console.log('DaleGo | '+(demo?'Práctica local en memoria':'Modo persistente')+' | '+app.origin)
   for(const signal of ['SIGTERM','SIGINT']) process.once(signal,async()=>{await app.close();process.exit(0)})

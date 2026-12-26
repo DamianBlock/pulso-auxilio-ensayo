@@ -140,6 +140,14 @@ export async function management(ctx){
   switch(path){
     case '/api/admin/settings':detail=await settings(db,b,user);break
     case '/api/admin/zones':detail=await zone(db,b);break
+    case '/api/admin/verify':{
+      const day=value=>{const text=String(value??'');check(!text||/^\d{4}-\d{2}-\d{2}$/.test(text),'Revisá la fecha.');return text}
+      const checks={dni:b.dni==='1',foto:b.foto==='1',licencia:day(b.licencia),cedula:day(b.cedula),seguro:day(b.seguro)}
+      const {changes}=await db.run('UPDATE providers SET checks=? WHERE id=?',JSON.stringify(checks),String(b.id))
+      check(changes,'No se encontró la ficha.',404)
+      detail=b.id+' · documentación verificada'
+      break
+    }
     case '/api/admin/approve':
     case '/api/admin/exemption':{
       const table=path.endsWith('approve')?'providers':'exemptions'

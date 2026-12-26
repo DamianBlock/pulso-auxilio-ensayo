@@ -1,0 +1,1 @@
+-- Sin cambios propios de PostGIS.
