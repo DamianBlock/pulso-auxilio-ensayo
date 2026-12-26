@@ -39,7 +39,7 @@ test('el GPS respeta la elección manual, descarta posiciones vencidas y adviert
   const zones=[{id:'a',lat:-26.73,lon:-65.26,radius_km:10},{id:'b',lat:-26.77,lon:-65.24,radius_km:5}]
   const draft=newRequest('tire','a')
   const picker={value:'a'},status={}
-  const form={isConnected:true,elements:{zone_id:picker},dataset:{},querySelector:()=>status}
+  const form={isConnected:true,elements:{zone_id:picker},dataset:{},querySelector:key=>key==='#geoStatus'?status:null}
   const position={coords:{latitude:-26.771,longitude:-65.242,accuracy:6}}
   const calls=[]
   const gps={getCurrentPosition:(success,failure)=>calls.push({success,failure})}

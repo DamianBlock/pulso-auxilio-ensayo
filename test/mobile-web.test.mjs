@@ -79,7 +79,10 @@ test('demo web sin cuenta → repuestos en moto → revisión como Inés → dos
   assert.match(main.innerHTML,/Compra y entrega de repuestos/)
   assert.match(main.innerHTML,/name="vehicle_type" value="moto" required/)
   assert.match(main.innerHTML,/data-act="fill-example"/)
-  assert.doesNotMatch(main.innerHTML,/data-act="gps"/)
+  assert.match(main.innerHTML,/data-act="gps"/)
+  assert.match(main.innerHTML,/data-mapa/)
+  assert.match(main.innerHTML,/data-motivo/)
+  assert.match(main.innerHTML,/data-act="cancel-draft"/)
   function chooseType(value){
     elements.vehicle_type.value=value
     emit('change',{form,name:'vehicle_type',value,matches:()=>false})
