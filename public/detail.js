@@ -9,6 +9,43 @@ export function vehicleLabel(state,job){
   const type=state.vehicle_types?.[job.vehicle_type]
   return type&&job.vehicle_type!=='unspecified'?type+' · '+job.vehicle:job.vehicle
 }
+
+export function cancelJob(el,dialog,modal,esc){
+  const {id,role,stage}=el.dataset
+  const options=role==='admin'
+    ? ['Lo pidió el conductor','Lo pidió el prestador','Pedido duplicado','Problema de seguridad']
+    : ['Ya lo resolví','Me equivoqué de servicio','Conseguí otra ayuda',
+       stage==='open'?'No recibí una propuesta conveniente':'La demora es muy larga']
+  dialog('Cancelar pedido',`<form class="stack small" data-op="status" data-id="${esc(id)}" data-confirm-cancel>
+    <input type="hidden" name="status" value="cancelled">
+    <input type="hidden" name="expected_status" value="${esc(stage)}">
+    <p>${stage==='open'?'Se cerrará la búsqueda de propuestas.':'Se cancelará el servicio y se cerrará el chat.'} No se generará comisión.</p>
+    <div class="stack small" role="group" aria-label="Motivos frecuentes">
+      ${options.map(reason=>`<button type="button" class="btn secondary" data-reason aria-pressed="false">${esc(reason)}</button>`).join('')}
+    </div>
+    <label>Motivo de la cancelación
+      <textarea rows="2" name="cancel_reason" required minlength="3" maxlength="160" placeholder="Elegí una opción o escribí otro motivo"></textarea>
+    </label>
+    <small>El motivo queda entre vos y administración. Evitá incluir datos personales.</small>
+    <div class="stack destructive"><button class="btn" type="submit">Confirmar cancelación</button></div>
+    <button class="btn secondary" type="button" data-act="close">Volver sin cancelar</button>
+  </form>`)
+  const form=modal.querySelector('[data-confirm-cancel]')
+  const input=form.elements.cancel_reason
+  const buttons=form.querySelectorAll('[data-reason]')
+  function highlight(){
+    for(const button of buttons){
+      const selected=button.textContent===input.value
+      button.classList.toggle('secondary',!selected)
+      button.setAttribute('aria-pressed',String(selected))
+    }
+  }
+  for(const button of buttons)button.addEventListener('click',()=>{
+    input.value=button.textContent
+    highlight()
+  })
+  input.addEventListener('input',highlight)
+}
 export function detail(ctx,data){
   const {job:j,contract:c,events,quotes,review,incidents,messages}=data
   const {state,esc:e,money,date,status}=ctx
@@ -59,7 +96,9 @@ export function detail(ctx,data){
         driver&&open?post('accept',`<input type="hidden" name="quote_id" value="${q.id}"><label>${state.trial?'Medio de pago simulado':'Pago directo al prestador'}<select name="payment" required>${payments}</select></label>`,(state.trial?'Simular por ':'Elegir por ')+money(q.total)):''}
     </article>`
   }
-  const progress=`<ol class="steps">${events.map(x=>`<li><strong>${labels[x.status]}</strong><small>${date(x.created_at)}</small></li>`).join('')}</ol>`
+  const progress=`<ol class="steps">${events.map(x=>`<li><strong>${labels[x.status]}</strong><small>${date(x.created_at)}</small>${x.cancel_reason?`<p>Motivo · ${e(x.cancel_reason)}</p>`:''}</li>`).join('')}</ol>`
+  const cancel=canCancel?`<div class="stack destructive"><button class="btn" type="button" data-act="cancel-job" data-id="${e(j.id)}" data-role="${role}" data-stage="${j.status}">Cancelar pedido</button></div>`:
+    !done&&!cancelled&&!open?'<small>Si necesitás cancelar, usá Informar un problema para pedir la revisión de administración.</small>':''
   const move=provider&&next[j.status]?post('status',`<input type="hidden" name="status" value="${next[j.status][0]}">`,next[j.status][1]):''
   const reason={personal:'Exenta por canal personal',promotion:'Exenta por promoción',disabled:'Comisión suspendida'}
   const terms=!c?'':cancelled?'<div class="notice">Pedido cancelado. No se generó comisión.</div>':
@@ -83,7 +122,7 @@ export function detail(ctx,data){
     ${block(e(vehicleLabel(state,j)),`<p class="prose">${e(j.description)}</p><div class="inline">${icon('pin',18)} ${e(j.zone_name)}${j.address?' · '+e(j.address):''}${j.distance_km!=null?' · aprox. '+e(j.distance_km)+' km':''}</div>
     ${j.lat!=null?`<small>Ubicación de referencia · ${j.lat.toFixed(5)}, ${j.lon.toFixed(5)}</small>`:''}
     ${j.personal_provider_id?'<span class="badge">Canal propio acreditado</span>':''}
-    ${move}`)}
+    ${move}${cancel}`)}
     ${provider&&open&&!quotes.length?quoteForm(ctx,j):''}
     ${list.length?block(c?'Presupuesto elegido':provider?'Tu presupuesto':'Propuestas recibidas · '+list.length,
       terms+list.map(proposal).join('')):open&&!provider?block('Esperando propuestas',`<p>El pedido está abierto. La asistencia se confirma cuando elegís un presupuesto.</p>
@@ -92,7 +131,7 @@ export function detail(ctx,data){
     </div>
     <aside class="stack">
       ${practice()}
-      ${block('Seguimiento',progress+(canCancel?post('status','<input type="hidden" name="status" value="cancelled">','Cancelar pedido','destructive'):''))}
+      ${block('Seguimiento',progress)}
       ${!admin&&(driver||c)||reports?block('Incidencias',reports+(!admin?`<details><summary>Informar un problema</summary>${post('incidents','<label>Contanos qué pasó<textarea required name="body" rows="3" minlength="3" maxlength="1500"></textarea></label>','Enviar a DaleGo')}</details>`:'')):''}
       <small>Pedido ${e(j.id.slice(0,8))} · Horario de Tucumán</small>
     </aside></div></div>`

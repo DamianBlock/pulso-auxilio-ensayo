@@ -1,0 +1,30 @@
+.mapa,.mapa-panel{min-width:0}
+.mapa-panel{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.mapa-marco{position:relative;overflow:hidden;isolation:isolate;border-radius:16px;background:#e5ece9;box-shadow:0 0 0 1px var(--line)}
+.mapa-vista{position:relative;height:clamp(230px,32vh,320px);cursor:grab;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+.mapa-vista:active{cursor:grabbing}
+.mapa-vista:focus-visible{outline-offset:-4px;outline:3px solid #2371dc;border-radius:inherit}
+.mapa-capa,.mapa-pin{pointer-events:none}
+.mapa-capa{position:absolute;inset:0;z-index:-1}
+.mapa-capa img{position:absolute;width:256px;height:256px;max-width:none;visibility:hidden}
+.mapa-capa img[data-estado="load"]{visibility:visible}
+.mapa-pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-97%);color:var(--ink);filter:drop-shadow(0 2px 3px #0c1f395c)}
+.mapa-tamano,.mapa-zoom{position:absolute;top:10px;box-shadow:0 2px 8px #10233c2e;background:#fff;color:var(--ink);border-radius:11px;border:1px solid #d1dbe0}
+.mapa-tamano{left:10px;display:flex;gap:8px;align-items:center;font-size:.875rem;font-weight:650;min-height:44px;padding:0 12px}
+.mapa-zoom{right:10px;display:grid}
+.mapa-zoom button{width:44px;height:44px;font-size:1.48rem;font-weight:600;line-height:1;border-radius:10px}
+.mapa-zoom button+button{border-top:1px solid var(--line);border-top-left-radius:0;border-top-right-radius:0}
+.mapa-zoom button:disabled{cursor:default;opacity:.4}
+.mapa-zoom button:active,.mapa-tamano:active{background:#eefada}
+.mapa-credito{position:absolute;bottom:0;right:0;font-size:12px;font-weight:600;background:#fffffff2;text-decoration:underline;text-underline-offset:2px;padding:5px 10px;border-top-left-radius:8px}
+.mapa-credito:focus-visible{outline-offset:-3px}
+.mapa-ayuda,.mapa-aviso{line-height:1.35;color:var(--muted);font-size:.86rem}
+.mapa-aviso{display:flex;align-items:center;flex-wrap:wrap;column-gap:12px}
+.mapa-aviso:has([role=status]:empty){display:none}
+.mapa-aviso button:not([hidden]){color:var(--ink);min-height:44px}
+.mapa-grande[open]{margin:0;border:0;border-radius:0;width:100%;height:100%;max-width:none;max-height:none;padding:12px;padding-block:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-bottom))}
+.mapa-grande .mapa-panel{grid-template-rows:minmax(175px,1fr) auto auto}
+.mapa-grande .mapa-vista{height:100%;touch-action:none}
+.mapa-grande .mapa-tamano{background:var(--ink);border-color:#fff;color:#fff}
+.mapa-grande .mapa-tamano svg{display:none}
+.mapa-grande .mapa-tamano span:before{content:"← ";color:var(--lime)}

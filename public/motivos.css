@@ -1,0 +1,24 @@
+.motivos{display:grid;gap:8px;min-width:0}
+.motivos>span{font-size:.9rem;font-weight:650}
+.motivos-opciones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.motivos-opciones button{
+  display:flex;align-items:center;gap:8px;text-align:left;min-height:46px;
+  font-size:.91rem;font-weight:600;line-height:1.25;overflow-wrap:anywhere;
+  padding:9px 12px;border:1px solid #cbd8e3;border-radius:12px;background:#f6f9fc
+}
+.motivos-opciones button::before{
+  content:"";width:14px;height:14px;flex:none;
+  background:linear-gradient(currentColor 0 0) center/12px 2px no-repeat,
+             linear-gradient(currentColor 0 0) center/2px 12px no-repeat
+}
+.motivos-opciones [data-completa="true"]{border-color:#6e9429;background:#f1fbdc}
+.motivos-opciones [aria-disabled="true"]{background:var(--ink);color:white;border-color:var(--ink);cursor:default}
+.motivos-opciones [aria-disabled="true"]::before{
+  width:12px;height:7px;border:solid var(--lime);border-width:0 0 2px 2px;
+  transform:translateY(-2px) rotate(-45deg);background:none
+}
+.motivos small:empty{display:none}
+.motivos small{color:var(--green)}
+@media(hover:hover){.motivos-opciones [aria-disabled="false"]:hover{background:#eaf8cf;border-color:#6e9429}}
+@media(max-width:415px){.motivos-opciones button{font-size:.86rem;gap:6px;padding:8px}}
+@media(max-width:300px){.motivos-opciones{grid-template-columns:minmax(0,1fr)}}

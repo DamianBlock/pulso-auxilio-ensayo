@@ -48,6 +48,15 @@ nav a[aria-current]:after{position:absolute;content:"";height:3px;bottom:3px;bor
 .demo{background:#edf1f4;min-height:40px;padding:9px 12px;font-size:.85rem;gap:7px}
 .back,.link{font-weight:650;font-size:.91rem;min-height:38px}
 .link{text-decoration:underline;text-underline-offset:4px}
+.jump-map{display:inline-flex;min-height:40px;align-items:center;gap:5px;padding:7px 12px;border-radius:11px;background:var(--ink);color:white;font-size:.9rem;font-weight:650}
+.jump-map svg{color:var(--lime)}
+.geo-card{scroll-margin-top:14px;gap:13px}
+.geo-card [data-act="gps"][aria-pressed="true"]{background:var(--green);color:white}
+.geo-card [data-direccion]:empty,.geo-actions small:empty{display:none}
+.geo-actions small{font-variant-numeric:tabular-nums}
+.geo-actions button{flex:1;min-height:42px;padding:9px 10px}
+.geo-card [data-direccion]{color:var(--green)}
+.cancel-draft{color:#952c25;align-self:center}
 .round,.avatar{height:42px;width:42px;border-radius:50%;display:grid;place-items:center;font-weight:750}
 .round{background:#eef2f5}
 .hero{border-radius:26px;position:relative;isolation:isolate;overflow:hidden;background:var(--ink);color:white;display:flex;align-items:center;min-height:326px}

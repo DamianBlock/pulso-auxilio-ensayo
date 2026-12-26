@@ -1,5 +1,9 @@
 import {icon,serviceBike} from './icons.js'
-import {detail,labels,vehicleLabel} from './detail.js'
+import {detail,labels,vehicleLabel,cancelJob} from './detail.js'
+import {motivosHTML,conectarMotivos,refrescarMotivos} from './motivos.js'
+import {mapaHTML} from './mapa.js'
+import {conectarUbicacion,chooseZone,locateRequest,pointText} from './ubicacion.js'
+export {chooseZone,locateRequest}
 import {panel,serviceGroups} from './panels.js'
 const $=s=>globalThis.document?.querySelector(s)
 const main=$('#main'), modal=$('#modal')
@@ -42,6 +46,7 @@ function money(v){
 }
 const status=k=>`<span class="badge ${k==='cancelled'?'grey':''}">${esc(labels[k])}</span>`
 let state,zoneId,draft,notify,rev=0,lastResult='',lastStatus,inFlight=false
+let ubicacion
 const activeZone=()=>state.zones.find(z=>z.id===zoneId)||state.zones[0]
 const route=()=>location.hash.slice(1)
 const role=()=>state.user?.role||'driver'
@@ -192,7 +197,8 @@ function request(service){
   if(!selected) draft.lat=draft.lon=null
   const hints=requestHints(service,draft.vehicle_type)
   return `<div class="stack">
-    <a href="#home" class="back">${icon('left',17)} Cambiar servicio</a>
+    <div class="flex"><a href="#home" class="back">${icon('left',17)} Cambiar servicio</a>
+      <button type="button" class="jump-map" data-act="jump-map" aria-controls="ubicacion">${icon('pin',16)} Ver mapa</button></div>
     <h1>${esc(state.services[service])}</h1>
     <form id="request" class="columns">
     <div class="stack">
@@ -204,13 +210,21 @@ function request(service){
       </fieldset>
       ${state.trial?`<button type="button" class="btn secondary" data-act="fill-example">Completar con datos de ejemplo</button>`:''}
       <label><span id="vehicleLabel">${esc(hints.label)}</span><input name="vehicle" value="${esc(draft.vehicle)}" required minlength="2" maxlength="100" placeholder="${esc(hints.model)}"></label>
+      ${motivosHTML(service,draft.vehicle_type,draft.description)}
       <label>${esc(prompts[service]||'¿Qué necesitás resolver?')}<textarea name="description" rows="3" required minlength="3" maxlength="800" placeholder="${esc(hints.description)}">${esc(draft.description)}</textarea></label>
       <small>Estos datos son visibles para prestadores compatibles. Evitá incluir teléfonos, patentes o direcciones.</small>
       </section>
-      <section class="card stack"><div class="flex"><h2>Ubicación</h2>${state.trial?'':`<button class="btn secondary" type="button" data-act="gps">${icon('gps',17)} Usar GPS</button>`}</div>
+      <section class="card stack geo-card" id="ubicacion" aria-labelledby="geoTitle">
+      <h2 id="geoTitle">¿Dónde está el vehículo?</h2>
+      <button class="btn dark" type="button" data-act="gps" aria-describedby="gpsPrivacy" aria-pressed="false">${icon('gps',19)} <span data-gps-label>Usar GPS en vivo</span></button>
+      <small id="gpsPrivacy">El GPS se detiene al revisar o salir. OpenStreetMap muestra las calles. Al usar GPS o buscar una dirección, Photon recibe el punto aproximado para sugerir la calle.</small>
       <label>Localidad<select name="zone_id" required><option value="">Elegí una localidad</option>${options(selected)}</select></label>
-      <small id="geoStatus">${draft.lat!=null?'Ubicación GPS guardada para este pedido.':'Sin GPS, la búsqueda usa el centro de la localidad como referencia.'}</small>
-      <label>${state.trial?'Punto de encuentro ficticio':'Dirección exacta o punto de encuentro'}<input name="address" value="${esc(draft.address)}" required minlength="3" maxlength="200" placeholder="${state.trial?'Ej. Portón azul de práctica':'Calle, altura y una referencia'}" autocomplete="off"></label>
+      <small id="geoStatus" role="status">${draft.lat!=null?'Se usará el punto marcado.':'Tocá el mapa para marcar el punto o usá el GPS. Por defecto se toma el centro de la localidad.'}</small>
+      ${mapaHTML()}
+      <div class="flex geo-actions"><small data-coords>${draft.lat!=null?pointText(draft):''}</small>
+        <button type="button" class="btn secondary" data-calle>Buscar dirección</button></div>
+      <label>Dirección o punto de encuentro<input name="address" value="${esc(draft.address)}" required minlength="3" maxlength="200" placeholder="Calle, altura o una referencia" autocomplete="off"></label>
+      <small data-direccion role="status"></small>
       </section>
     </div>
     <aside class="card stack"><h2>Antes de pedir</h2><p>Recibí propuestas sin compromiso. Vas a poder comparar el importe y la demora antes de elegir.</p>
@@ -219,6 +233,7 @@ function request(service){
       `<div class="notice">${icon('shield',20)} Solo el prestador que contrates recibirá tu dirección y teléfono. DaleGo accede para gestionar el servicio.</div>`}
       ${state.exemptions.length?`<label>Canal del pedido<select name="personal_provider_id"><option value="">Pedido abierto · Comparar</option>${state.exemptions.map(x=>`<option value="${x.provider_id}" ${draft.personal_provider_id===x.provider_id?'selected':''}>Directo · ${esc(x.provider_name)}</option>`).join('')}</select></label>`:''}
       <button class="btn">Revisar pedido ${icon('arrow',18)}</button>
+      <button type="button" class="link cancel-draft" data-act="cancel-draft">Cancelar solicitud</button>
       <small>Si hay personas heridas o peligro inmediato, contactá al servicio de emergencias de tu zona.</small>
     </aside></form></div>`
 }
@@ -250,9 +265,9 @@ function confirmRequest(){
   if(draft.personal_provider_id&&!direct)return toast('Revisá el canal del pedido. La acreditación ya no está disponible.')
   dialog('Revisá tu pedido',`<div class="stack"><h3>${esc(state.services[draft.service])} · ${esc(vehicleLabel(state,draft))}</h3>
     <p class="prose">${esc(draft.description)}</p><p>${esc(z.name)} · ${esc(draft.address)}</p>
-    <small>${draft.lat!=null?'La búsqueda usará tu ubicación GPS.':'La búsqueda usará el centro de la localidad. Confirmá que la dirección esté dentro de la zona.'}</small>
+    <small>${draft.lat!=null?'Punto fijado en '+pointText(draft)+'. El GPS está detenido.':'La búsqueda usará el centro de la localidad. Confirmá que la dirección esté dentro de la zona.'}</small>
     <small>${direct?'Pedido dirigido a '+esc(direct.provider_name):'Pedido abierto a prestadores compatibles.'} Se envía una solicitud de presupuesto. Todavía no contrataste un servicio.</small>
-    ${state.trial?`<p class="notice">Vas a simular el pedido como Inés. No se contactará a ningún prestador real.</p>`:''}
+    ${state.trial?`<p class="notice">Al simular, el punto y la dirección se guardan en tu práctica hasta una hora. No se contactará a ningún prestador real.</p>`:''}
     <button class="btn" data-act="send">${state.trial?'Simular pedido':'Solicitar presupuestos'}</button><button class="btn secondary" data-act="close">Editar</button></div>`)
 }
 async function signedIn(user){
@@ -262,45 +277,6 @@ async function signedIn(user){
   if(keep){await refresh();confirmRequest()}
   else go(user.role==='provider'?'jobs':user.role==='admin'?'overview':'home')
 }
-let gpsVersion=0
-export function locateRequest(f,draft,zones,geolocation){
-  const el=f.querySelector('#geoStatus'),picker=f.elements.zone_id
-  const token=String(++gpsVersion)
-  f.dataset.locating=token
-  draft.lat=draft.lon=null
-  function finish(){
-    if(!f.isConnected||f.dataset.locating!==token)return false
-    delete f.dataset.locating
-    return true
-  }
-  function unavailable(){
-    if(finish())el.textContent='Sin acceso a tu GPS. La búsqueda usará el centro de la localidad que elijas.'
-  }
-  if(!geolocation)return unavailable()
-  el.textContent='Buscando ubicación…'
-  function located({coords}){
-    if(!finish())return
-    const {latitude:lat,longitude:lon}=coords
-    const r=Math.PI/180
-    const candidates=zones.map(z=>[z,12742.0176*Math.asin(Math.sqrt(Math.sin((lat-z.lat)*r/2)**2+Math.cos(lat*r)*Math.cos(z.lat*r)*Math.sin((lon-z.lon)*r/2)**2))]).filter(([z,d])=>d<=z.radius_km).sort((a,b)=>a[1]-b[1])
-    if(!candidates.length){
-      picker.value=draft.zone_id=''
-      el.textContent='Estás fuera de cobertura según el GPS. Volvé a intentar o elegí la localidad si el vehículo está en otra zona.'
-      return
-    }
-    picker.value=draft.zone_id=candidates[0][0].id
-    draft.lat=lat;draft.lon=lon
-    el.textContent='GPS activo · Precisión aproximada de '+Math.round(coords.accuracy)+' m. Confirmá la dirección.'
-  }
-  try{geolocation.getCurrentPosition(located,unavailable,{timeout:10000,enableHighAccuracy:true})}
-  catch{unavailable()}
-}
-export function chooseZone(f,draft){
-  delete f.dataset.locating
-  draft.zone_id=f.elements.zone_id.value
-  draft.lat=draft.lon=null
-  f.querySelector('#geoStatus').textContent='La búsqueda usa el centro de la localidad como referencia.'
-}
 function ctx(tab,jobs){return {state,tab,jobs,esc,api,date,money,status,go,refresh,toast}}
 async function refresh(quiet=false){
   const version=++rev
@@ -308,6 +284,7 @@ async function refresh(quiet=false){
     const nextState=await api('/api/state')
     if(version!==rev) return
     if(state?.user?.id&&nextState.user?.id!==state.user.id){
+      ubicacion?.destroy();ubicacion=null
       draft=null
       modal.close()
       main.replaceChildren()
@@ -331,13 +308,20 @@ async function refresh(quiet=false){
     lastResult=result
     lastStatus=data?.job.status
     header(tab)
+    ubicacion?.destroy();ubicacion=null
     main.innerHTML=html
+    const form=tab==='request'&&$('#request')
+    if(form&&draft){
+      conectarMotivos(form,draft.service)
+      ubicacion=conectarUbicacion(form,draft,state.zones)
+    }
     const chat=$('.chat')
     if(chat)chat.scrollTop=chat.scrollHeight
     if(!quiet) document.title=(main.querySelector('h1')?.textContent||'Asistencia')+' · DaleGo'
   }catch(error){
     if(version!==rev) return
     if(quiet&&![401,403,404].includes(error.status)){toast('No pudimos actualizar. Revisá tu conexión.');return}
+    ubicacion?.destroy();ubicacion=null
     lastResult=''
     lastStatus=undefined
     modal.close()
@@ -383,13 +367,21 @@ if(typeof document!=='undefined'){
           form.elements.vehicle_type.value=type
           draft.vehicle_type=type
           form.querySelector('#vehicleLabel').textContent=hints.label
-          form.elements.vehicle.value=hints.vehicle
-          form.elements.description.value=hints.description
-          exampleFields.set(draft,{vehicle:hints.vehicle,description:hints.description})
-          form.elements.address.value='Punto de prueba · Portón azul'
-          const zone=state.zones.find(z=>z.name==='Tafí Viejo')
-          if(zone)form.elements.zone_id.value=zone.id
-          chooseZone(form,draft)
+          const fields=exampleFields.get(draft)||{}
+          for(const key of ['vehicle','description']){
+            const input=form.elements[key]
+            if(!input.value.trim()||input.value===fields[key])input.value=fields[key]=hints[key]
+          }
+          exampleFields.set(draft,fields)
+          if(!form.elements.address.value.trim()&&draft.lat==null&&!form.dataset.locating){
+            if(!form.dataset.dirty){
+              const zone=state.zones.find(z=>z.name==='Tafí Viejo')
+              if(zone)form.elements.zone_id.value=zone.id
+              chooseZone(form,draft)
+            }
+            ubicacion.example('Punto de prueba · Portón azul')
+          }
+          refrescarMotivos(form)
           form.dataset.dirty='1'
           toast('Datos de práctica cargados. Podés editarlos antes de confirmar.')
           return
@@ -404,6 +396,20 @@ if(typeof document!=='undefined'){
         case 'join':return state.trial?signedIn((await api('/api/demo',{as:'second'})).user):login('register',true)
         case 'zones':return dialog('Zona de asistencia',`<form class="stack" id="zones"><label>Localidad<select name="zone_id" required>${options(activeZone())}</select></label><button class="btn">Elegir localidad</button></form>`)
         case 'gps':return locateRequest($('#request'),draft,state.zones,navigator.geolocation)
+        case 'jump-map':
+          $('#ubicacion').scrollIntoView({block:'start'})
+          $('[data-act="gps"]').focus({preventScroll:true})
+          return
+        case 'cancel-job':return cancelJob(el,dialog,modal,esc)
+        case 'cancel-draft':
+          ubicacion?.pause()
+          return dialog('¿Descartar esta solicitud?',`<div class="stack"><p>Todavía no enviaste el pedido. Si lo descartás, se borrarán los datos que completaste.</p>
+            <div class="destructive"><button type="button" class="btn" data-act="discard-draft">Descartar solicitud</button></div>
+            <button type="button" class="btn secondary" data-act="close">Seguir editando</button></div>`)
+        case 'discard-draft':
+          draft=null
+          modal.close()
+          return go('home')
         case 'help':return dialog('Cómo funciona',state.trial?
           `<ol class="instructions"><li>Elegí un servicio y marcá Auto o Moto. Tocá Completar con datos de ejemplo.</li><li>Simulá el pedido en Tafí Viejo para comparar precios y demoras.</li><li>Elegí una oferta y usá Perfiles para continuar como prestador o revisar la comisión como Equipo DaleGo.</li></ol><p>La práctica dura como máximo una hora. Las tarifas son ficticias. No hay cobros ni envíos de auxilio.</p>`:
           `<ol class="instructions"><li>Elegí el servicio, indicá si es para un auto o una moto y contanos qué necesitás. Podés usar el GPS o indicar una dirección.</li><li>Compará precios, demoras y calificaciones. En el presupuesto podés ver cómo se traslada el prestador, incluso si llega en moto.</li><li>Al elegir una propuesta compartís los datos de encuentro con el prestador. Pagale directamente por el medio acordado.</li></ol><p>El equipo de DaleGo puede revisar pedidos, conversaciones e incidencias. Usá datos de prueba en la demo. La plataforma no sustituye a emergencias.</p>`)
@@ -456,7 +462,8 @@ if(typeof document!=='undefined'){
       if(f.id==='auth') return signedIn((await api('/api/'+f.dataset.kind,b)).user)
       if(f.id==='request'){
         if(!Object.hasOwn(state.vehicle_types,b.vehicle_type))return toast('Elegí si el servicio es para un auto o una moto.')
-        if(f.dataset.locating)return toast('Esperá el resultado del GPS o elegí la localidad manualmente.')
+        if(f.dataset.locating)return toast('Esperá el resultado del GPS o detenelo para elegir una dirección.')
+        ubicacion?.pause()
         delete draft.personal_provider_id
         if(state.trial)b.simulate=b.simulate==='on'
         Object.assign(draft,b);zoneId=b.zone_id
@@ -466,19 +473,26 @@ if(typeof document!=='undefined'){
       if(!f.dataset.op)return
       if(b.stars)b.stars=Number(b.stars)
       const question=b.status==='completed'?'¿Confirmás que terminaste el servicio? Se registrará la comisión acordada.':
-        b.status==='cancelled'?'¿Confirmás que querés cancelar este pedido?':
+        b.status==='cancelled'&&!f.hasAttribute('data-confirm-cancel')?'¿Confirmás que querés cancelar este pedido?':
         b.quote_id?(state.demo?'¿Simular la contratación? No se realizará ningún cobro.':'¿Confirmás la contratación por el importe elegido? Se compartirán los datos de contacto.'):''
       if(question&&!confirm(question))return
       try{await api('/api/jobs/'+f.dataset.id+'/'+f.dataset.op,b)}
       catch(error){
-        if([403,404,409].includes(error.status)&&f.isConnected)await refresh()
+        if([403,404,409].includes(error.status)&&f.isConnected){
+          if(f.hasAttribute('data-confirm-cancel'))modal.close()
+          await refresh()
+        }
         throw error
       }
+      if(f.hasAttribute('data-confirm-cancel'))modal.close()
       await refresh()
       toast('Se guardó el cambio.')
     })
   })
+  window.addEventListener('pagehide',()=>ubicacion?.pause())
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)ubicacion?.pause()})
   window.addEventListener('hashchange',()=>{
+    ubicacion?.destroy();ubicacion=null
     if(!route().startsWith('request/'))draft=null
     modal.close();window.scrollTo(0,0);refresh()
   })
