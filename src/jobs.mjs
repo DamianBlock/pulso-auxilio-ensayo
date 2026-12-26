@@ -146,6 +146,18 @@ async function detail(db, user, row, profile) {
   // una foto previa a la asignación: otro prestador podría ganar en paralelo.
   const result = { job, quotes, events, contract: null, messages: [], review: null, incidents: [] }
   if (!authorized) return result
+  // El motivo libre de una cancelación puede contener datos privados.
+  // Solo lo leen quien lo escribió y administración, nunca el prestador.
+  if (row.status === 'cancelled' && !provider) {
+    const prefix = row.id + ' · '
+    const record = await db.get(`SELECT actor_id, detail FROM audit
+      WHERE action = 'job.cancel' AND substr(detail, 1, ?) = ? ORDER BY created_at DESC LIMIT 1`,
+      prefix.length, prefix)
+    const cancellation = events.find(item => item.status === 'cancelled')
+    if (cancellation && record && (user.role === 'admin' || record.actor_id === user.id)) {
+      cancellation.cancel_reason = record.detail.slice(prefix.length)
+    }
+  }
   result.incidents = await db.all('SELECT * FROM incidents WHERE job_id = ?' +
     (user.role === 'admin' ? '' : ' AND actor_id = ?') + ' ORDER BY created_at',
     row.id, ...(user.role === 'admin' ? [] : [user.id]))
@@ -294,18 +306,26 @@ async function accept(db, user, job, body) {
 
 async function advance(db, user, job, body) {
   const status = str(body.status, 1, 30, 'Estado')
+  let cancelReason
   if (status === 'cancelled') {
     requirePermission(user.id === job.driver_id || user.role === 'admin')
     check(user.role === 'admin' ? !['completed', 'cancelled'].includes(job.status)
       : ['open', 'accepted'].includes(job.status), 'Ya no se puede cancelar el pedido.', 409)
+    check(body.expected_status === undefined || body.expected_status === job.status,
+      'El pedido cambió de estado. Revisalo antes de cancelar.', 409)
+    // Clientes anteriores al selector de motivos solo enviaban el estado.
+    if (body.cancel_reason !== undefined) {
+      cancelReason = hideContact(str(body.cancel_reason, 3, 160, 'Motivo de cancelación')).replace(/\s+/g, ' ')
+    }
   } else {
     requirePermission(user.id === job.provider_id)
     check(next[job.status] === status, 'El cambio de estado no corresponde a esta etapa.', 409)
+    check(body.cancel_reason === undefined, 'Solo se admite un motivo al cancelar.')
   }
   const stamp = now()
   await db.run('UPDATE jobs SET status = ?, updated_at = ? WHERE id = ?', status, stamp, job.id)
   await event(db, job.id, user.id, status, stamp)
-  if (user.role === 'admin') await audit(db, user, 'job.cancel', job.id)
+  if (status === 'cancelled') await audit(db, user, 'job.cancel', cancelReason ? job.id + ' · ' + cancelReason : job.id)
   if (status === 'completed') {
     const { commission } = await db.get('SELECT commission FROM contracts WHERE job_id = ?', job.id)
     await db.run(`INSERT INTO ledger (id, job_id, provider_id, amount, kind, note, created_at)
