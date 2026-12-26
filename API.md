@@ -65,7 +65,7 @@ Antes de la contratación, cada prestador ve el resumen del pedido con tipo, mod
 | `POST /api/jobs` | Conductor. `zone_id`, `service`, `vehicle_type` (`car` o `moto`), `vehicle` de 2 a 100 caracteres, `description` de 3 a 800, `address` de 3 a 200, `lat` y `lon`. Opcionales `personal_provider_id` y `request_id` | `{id}` del pedido |
 | `POST /api/jobs/:id/quotes` | Prestador habilitado. Seis importes enteros no negativos, `eta_min` de 1 a 1.440 y `note` de hasta 800 caracteres | `{id}` de la oferta |
 | `POST /api/jobs/:id/accept` | Conductor titular. `quote_id` del mismo pedido y `payment` igual a `cash` o `transfer` según configuración | `{"ok":true}` |
-| `POST /api/jobs/:id/status` | Actor autorizado para el cambio. `status` de destino | `{"ok":true}` |
+| `POST /api/jobs/:id/status` | Actor autorizado para el cambio. `status` de destino. Al cancelar admite `cancel_reason` de 3 a 160 caracteres y `expected_status` para detectar cambios durante la confirmación | `{"ok":true}` |
 | `POST /api/jobs/:id/messages` | Participante con contrato sin cancelar. `body` de 1 a 1.500 caracteres | `{id}` del mensaje |
 | `POST /api/jobs/:id/incidents` | Conductor titular o prestador asignado. `body` de 3 a 1.500 caracteres | `{id}` de la incidencia |
 | `POST /api/jobs/:id/review` | Conductor titular tras completar. `stars` entero de 1 a 5 y `body` opcional de hasta 800 caracteres | `{"ok":true}` |

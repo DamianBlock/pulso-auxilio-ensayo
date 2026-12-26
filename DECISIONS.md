@@ -1,6 +1,12 @@
 # Decisiones de DaleGo
 
-Actualizado el 22 de diciembre de 2026 · 1.0.0-pilot.4. Este registro separa lo solicitado de las decisiones tomadas para poder ensayarlo. Se basa en el proyecto disponible y en el alcance legible. No se atribuyen requisitos a los fragmentos ilegibles.
+Actualizado el 26 de diciembre de 2026. Este registro separa lo solicitado de las decisiones tomadas para poder ensayarlo. Se basa en el proyecto disponible y en el alcance legible. No se atribuyen requisitos a los fragmentos ilegibles.
+
+## Formulario del ensayo
+
+El mapa permite señalar el vehículo sin habilitar GPS. Si el usuario lo pide, se sigue la posición del navegador en primer plano hasta revisar, detener, cambiar la localidad, mover el punto o salir. Al confirmar se envía un solo punto a la práctica aislada. No se guarda una trayectoria. Los mapas solicitan imágenes de la zona visible a OpenStreetMap. La sugerencia de calle usa Photon con el punto redondeado a cuatro decimales al obtener la primera posición o al buscar la dirección. Se admite edición y referencia manual. Estos servicios requieren Internet.
+
+Los motivos se resuelven en el navegador. El conductor puede descartar un borrador y cancelar un pedido abierto o contratado con un motivo editable. Tras el inicio del viaje se conserva la revisión administrativa. La cancelación usa el historial de auditoría existente, sin cambiar los esquemas ni las reglas de comisión.
 
 ## Alcance confirmado
 

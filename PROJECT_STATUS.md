@@ -1,8 +1,18 @@
 # Estado de DaleGo
 
-**22 de diciembre de 2026 · 1.0.0-pilot.4 · Ensayo con datos ficticios.** Antes de continuar, leé [DECISIONS.md](DECISIONS.md) y [AGENTS.md](AGENTS.md). La [guía de inicio](README.md) permite probar los tres roles.
+**26 de diciembre de 2026 · 1.0.0-pilot.4 · Ensayo con datos ficticios.** Antes de continuar, leé [DECISIONS.md](DECISIONS.md) y [AGENTS.md](AGENTS.md). La [guía de inicio](README.md) permite probar los tres roles.
 
-## Cambios y verificación de pilot.4
+## Formulario de auxilio · 26 de diciembre
+
+El pedido de auto o moto incluye un mapa de calles con zoom y selección manual. **Usar GPS en vivo** habilita el seguimiento en el formulario. Se detiene al ajustar el punto, cambiar de localidad, revisar, salir u ocultar la pantalla. Photon recibe un punto redondeado al obtener la primera posición y al pedir la búsqueda de calle. Si falta la calle, se puede editar la referencia o usar las coordenadas. OpenStreetMap requiere conexión.
+
+Cada uno de los 12 servicios ofrece cuatro botones de motivos. Tocá uno para completar el texto. Se puede descartar el borrador o cancelar con confirmación y motivo editable mientras se buscan propuestas o antes de la salida del prestador. Después de la salida corresponde informar un problema. No se agregaron rutas ni cambios de esquema.
+
+En Windows con Node.js 24.15.0, `npm run check` verificó 44 archivos JavaScript, 7 localidades, 19 recursos públicos, 14 guías y SQLite en memoria. `npm test` aprobó 95 de 95 pruebas, sin omisiones. Se usaron bases desechables, solicitudes HTTP internas, eventos de interfaz y lecturas de GPS simuladas.
+
+Esta actualización de la demo parte de la revisión `66d757f` y se prepara en la rama `ensayo-mapa-movil`. El piloto con registro queda separado. Para verificar el despliegue se deben comprobar la carga de calles por HTTPS, las sugerencias y la cancelación. Queda por validar el GPS y la precisión de las direcciones en un teléfono físico. No se probaron PostGIS ni Docker en esta revisión.
+
+## Cambios y verificación inicial de pilot.4 · 22 de diciembre
 
 Se incorporaron cerrajería, combustible de emergencia, compra y entrega de repuestos, electricidad, escaneo, lavado e instalación de accesorios. El catálogo de 12 servicios y los filtros de ficha funcionan para auto y moto. Un prestador que llega en moto no ofrece remolque. Los dos motores guardan las claves como texto sin enumeración SQL, por lo que no hizo falta alterar el esquema.
 

@@ -4,6 +4,10 @@ Piloto de asistencia para autos y motos en Tucumán. El prestador elige qué ser
 
 ## Qué podés probar
 
+En la aplicación web elegí un servicio y tocá los motivos que describen el problema. Se agregan al texto y podés corregirlos. **Ver mapa** lleva al punto de encuentro. Marcá el lugar o tocá **Usar GPS en vivo** y aceptá el permiso del navegador. Verificá la calle sugerida y la altura. Si no se encuentra la calle, podés conservar las coordenadas y escribir una referencia. Usá **Buscar dirección** para actualizar la sugerencia después de mover el pin.
+
+Antes de enviar, **Cancelar solicitud** permite descartar el borrador o seguir editando. Después de enviar, en **Mis pedidos** podés elegir un motivo, editarlo y confirmar **Cancelar pedido** hasta que salga el prestador. Después de la salida usá **Informar un problema** para que administración revise el caso.
+
 Para probar las doce categorías sin servidor, abrí [PULSO-Auxilio-Movil.html](PULSO-Auxilio-Movil.html) con un navegador. Elegí Moto o Auto y tocá cualquier servicio. Podés comparar presupuestos ficticios, simular la contratación y consultar el saldo al finalizar. Es un recorrido precalculado. Para regenerarlo usá `npm run movil`.
 
 En el ensayo web, elegí un servicio y el vehículo, tocá **Completar con datos de ejemplo** y dejá marcada la opción de recibir propuestas simuladas. Revisá el pedido y tocá **Simular pedido**. En Tafí Viejo podés comparar al prestador que llega en moto con el que llega en camioneta. Para remolque se ofrece únicamente la segunda alternativa.
@@ -61,7 +65,7 @@ Para probar varios perfiles al mismo tiempo usá perfiles de navegador independi
 
 Los comandos de práctica de Windows abren el servidor en la propia computadora. La demo para celular debe mantenerse aislada de la operación. Consultá [el estado del piloto](PROJECT_STATUS.md) para conocer su disponibilidad. Los pedidos, pagos y cambios de perfil de prueba son simulados. No ingreses información personal ni pidas asistencia real en la demo.
 
-Se usa distancia radial y disponibilidad declarada. No hay despacho automático, seguimiento GPS continuo ni verificación bancaria.
+Se usa distancia radial y disponibilidad declarada. El GPS solo sigue el teléfono mientras se completa el formulario y se detiene al revisar, cambiar de pantalla o mover el punto a mano. No hay seguimiento del viaje, despacho automático ni verificación bancaria.
 
 | Necesidad | Referencias |
 | --- | --- |

@@ -20,7 +20,7 @@ Las prácticas locales `npm run demo` y `npm run ejemplo` usan exclusivamente `1
 
 Para el ensayo web se usa un servicio Node.js con Node 24.15.0 o compatible y arranque `npm run ensayo`. La ruta de salud es `/healthz`. El proceso escucha en el `PORT` asignado y toma su origen HTTPS de `RENDER_EXTERNAL_URL` o `PUBLIC_ORIGIN`. No agregues `DB_FILE`, `DATABASE_URL`, `ADMIN_PHONE` ni `ADMIN_PASSWORD`. No necesita una base externa. No uses el Dockerfile operativo para esta práctica.
 
-Cada visita necesita una cookie segura de navegador para su espacio de práctica y otra cookie para el rol elegido. Se admiten hasta 48 prácticas simultáneas y 450 escrituras por práctica. No se registran cuentas reales y se deshabilita el GPS. La hora de expiración corre desde el primer acceso. Los reinicios borran todas las prácticas. Usá una única instancia sin persistencia y HTTPS.
+Cada visita necesita una cookie segura de navegador para su espacio de práctica y otra cookie para el rol elegido. Se admiten hasta 48 prácticas simultáneas y 450 escrituras por práctica. No se registran cuentas reales. El GPS requiere acción y permiso del visitante en el formulario. La hora de expiración corre desde el primer acceso. Los reinicios borran todas las prácticas. Usá una única instancia sin persistencia y HTTPS.
 
 Para desarrollo persistente en Windows, si la carpeta del proyecto está sincronizada con OneDrive, guardá la base en un directorio local privado fuera de la sincronización. En PowerShell, después de revisar las variables de la terminal y de `.env`, ejecutá
 
