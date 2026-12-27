@@ -5,13 +5,14 @@ import {promisify} from 'node:util'
 const derivar=promisify(scrypt)
 const opciones={N:65536,r:8,p:2,maxmem:96*1024*1024}
 const formato=/^scrypt-v1:([0-9a-f]{32}):([0-9a-f]{64})$/
-const invalida='Usá entre 15 y 128 caracteres en una sola línea, con algo más que espacios.'
+const minimo=10,maximo=128
+const invalida=`Usá entre ${minimo} y ${maximo} caracteres en una sola línea, con algo más que espacios.`
 
 function frase(clave){
   if(typeof clave!=='string'||clave.length>1024||!clave.isWellFormed()||/[\r\n\0]/.test(clave))return
   const texto=clave.normalize('NFC')
   const largo=Array.from(texto).length
-  if(largo>=15&&largo<=128&&/\S/u.test(texto))return texto
+  if(largo>=minimo&&largo<=maximo&&/\S/u.test(texto))return texto
 }
 
 export async function crearVerificador(clave){
@@ -70,30 +71,35 @@ export async function asistente(entrada,salida,copiar){
   const {Writable}=await import('node:stream')
   const mudo=new Writable({write(trozo,codificacion,listo){listo()}})
   const lector=createInterface({input:entrada,output:mudo,terminal:true,historySize:0})
-  salida.write('Elegí una frase única de 15 a 128 caracteres. Los espacios cuentan.\n')
+  salida.write(`Elegí una clave única de ${minimo} a ${maximo} caracteres. Los espacios cuentan.\n`)
   salida.write('La escritura queda oculta. Nueva frase privada > ')
-  // Cerrar al recibir el segundo Enter antes de que Windows solicite otra línea.
+  // En Windows restaurar el modo de la terminal antes de escribir el resultado
+  // puede dejar la salida esperando otro Enter. Pausar y cerrar al terminar.
   const lineas=[]
-  await new Promise(resolve=>{
-    lector.once('close',resolve)
-    lector.once('SIGINT',()=>lector.close())
-    lector.on('line',linea=>{
-      lineas.push(frase(linea))
-      if(!lineas[0]||lineas.length===2)lector.close()
-      else salida.write('\nRepetí la frase > ')
+  try{
+    await new Promise(resolve=>{
+      lector.once('close',resolve)
+      lector.once('SIGINT',()=>{lineas.length=0;resolve()})
+      lector.on('line',linea=>{
+        lineas.push(frase(linea))
+        if(!lineas[0]||lineas.length>=2){
+          lector.pause()
+          resolve()
+        }else salida.write('\nRepetí la frase > ')
+      })
     })
-  })
-  if(lineas.length&&!lineas[0]){salida.write('\n'+invalida+'\n');return 2}
-  if(lineas.length!==2){salida.write('\nCancelado.\n');return 1}
-  if(lineas[0]!==lineas[1]){salida.write('\nLas frases no coinciden. Volvé a intentarlo.\n');return 3}
-  const verificador=await crearVerificador(lineas[0])
-  const copiado=copiar&&await copiar(verificador).catch(()=>false)
-  if(copiado)salida.write('\nVerificador copiado al portapapeles.\n')
-  else salida.write('\nCopiá únicamente esta línea para Render\n'+verificador+'\n')
-  salida.write('En https://dashboard.render.com/ abrí pulso-auxilio-ensayo → Environment → Edit.\n')
-  salida.write('Pegá el verificador en DALEGO_CONSULTAS_SHA256 y elegí Save and deploy.\n')
-  salida.write('Cuando figure Live, usá la frase en Administración → Consultas. El archivo cifrado anterior queda sin cambios.\n')
-  return 0
+    if(lineas.length&&!lineas[0]){salida.write('\n'+invalida+'\n');return 2}
+    if(lineas.length!==2){salida.write('\nCancelado.\n');return 1}
+    if(lineas[0]!==lineas[1]){salida.write('\nLas frases no coinciden. Volvé a intentarlo.\n');return 3}
+    const verificador=await crearVerificador(lineas[0])
+    const copiado=copiar&&await copiar(verificador).catch(()=>false)
+    if(copiado)salida.write('\nVerificador copiado al portapapeles.\n')
+    else salida.write('\nCopiá únicamente esta línea para Render\n'+verificador+'\n')
+    salida.write('La nueva clave todavía no está activa. En Render abrí pulso-auxilio-ensayo → Environment → Edit.\n')
+    salida.write('Pegá el verificador en DALEGO_CONSULTAS_SHA256 y elegí Save and deploy.\n')
+    salida.write('Cuando figure Live, usá la frase en Administración → Consultas. El archivo cifrado anterior queda sin cambios.\n')
+    return 0
+  }finally{lector.close()}
 }
 
 if(import.meta.main){
