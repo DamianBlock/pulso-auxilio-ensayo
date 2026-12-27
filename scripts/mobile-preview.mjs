@@ -15,6 +15,7 @@ async function simulate(db,actors,zone,service,type,hints,index){
   const driver=actors.get('driver')
   const {id}=await jobsApi({db,user:driver,method:'POST',path:'/api/jobs',body:{
     service,vehicle_type:type,vehicle:hints.vehicle,description:hints.description,
+    ...(service==='tow'?{destination_address:'Taller de práctica',destination_lat:zone.lat-0.02,destination_lon:zone.lon,route_m:3000}:{}),
     zone_id:zone.id,lat:zone.lat,lon:zone.lon,address:'Punto de práctica'
   },onCreated:jobId=>trialQuotes(db,actors,jobId,service)})
   const path='/api/jobs/'+id
@@ -30,9 +31,9 @@ async function simulate(db,actors,zone,service,type,hints,index){
   const charge=await db.get("SELECT amount FROM ledger WHERE job_id=? AND kind='charge'",id)
   assert.equal(charge.amount,c.commission)
   assert.equal(q.total,c.total)
-  assert.ok(['moto','van'].includes(q.transport))
+  assert.ok(['moto','van','tow'].includes(q.transport))
   return {count:quotes.length,total:c.total,base:c.base,fee:c.commission,bps:c.terms.commission_bps,
-    name:q.provider_name,transport:q.transport==='moto'?'moto':'camioneta',eta:q.eta_min,
+    name:q.provider_name,transport:{moto:'moto',van:'camioneta',tow:'grúa'}[q.transport],eta:q.eta_min,
     travel:q.travel,labor:q.labor,parts:q.parts,materials:q.materials,note:q.note}
 }
 
@@ -70,7 +71,7 @@ async function servicePage(db,actors,zone,type,service){
   const choose=page(id,`${back(type,'Cambiar servicio')}${mode(type,'-'+service)}
     <div class="step">01 / 03 · Pedido de práctica</div><h1>${title}</h1>
     <p><b>${esc(hints.vehicle)} · ${esc(zone.name)}</b></p><p>${esc(hints.description)}</p>
-    ${service==='tow'?'<p class="hint">Quien llega en moto no puede ofrecer remolque.</p>':''}
+    ${service==='tow'?'<p class="hint">Traslado de 3 km hasta un taller de ejemplo. Quien llega en moto no puede ofrecer remolque.</p>':''}
     <div class="grid">${cards}</div>`)
   const rest=offers.map((o,i)=>{
     const ride=page(id+'-viaje-'+i,`${back(id,'Ver presupuestos')}
@@ -142,7 +143,7 @@ article,.lines,.balance,ol{display:grid;gap:10px}article{padding:18px;gap:14px;a
 @media(max-width:650px){.grid,.catalog{grid-template-columns:1fr}.hero{grid-template-columns:1fr 40%;padding:17px}.hero h1{font-size:1.54rem}.hero strong{font-size:.76rem}}
 @media(max-width:385px){header a{font-size:1rem}.hero{grid-template-columns:1fr 32%;padding:14px}.hero h1{font-size:1.33rem}header{flex-wrap:wrap}.tile{font-size:.94rem}article{padding:15px}}
 </style></head><body><main>
-<header><a href="#moto">${mark}<b>DaleGo</b></a><span class="pill">Sin conexión</span></header>
+<header><a href="#moto">${mark}<b>DaleGo</b> Auxilio</a><span class="pill">Sin conexión</span></header>
 <p class="hint">Práctica con datos ficticios. No se envían pedidos ni se realizan cobros.</p>
 ${content}
 ${home('car',truck,zone)}
@@ -152,6 +153,6 @@ ${home('moto',serviceBike,zone)}
   }finally{await db.close()}
 }
 if(import.meta.main){
-  await writeFile(new URL('../PULSO-Auxilio-Movil.html',import.meta.url),await preview(),'utf8')
-  console.log('Práctica móvil generada en PULSO-Auxilio-Movil.html')
+  await writeFile(new URL('../DaleGo-Auxilio-Movil.html',import.meta.url),await preview(),'utf8')
+  console.log('Práctica móvil generada en DaleGo-Auxilio-Movil.html')
 }
