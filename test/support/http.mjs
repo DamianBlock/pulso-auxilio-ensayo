@@ -77,7 +77,7 @@ export async function fixture(t, demo = true, example = false) {
     if (as) client.user = (await api('/api/demo', { as })).user
     return client
   }
-  return { session }
+  return { session, db: app.db }
 }
 
 export function requestBody(zone, overrides = {}) {
