@@ -7,12 +7,13 @@ import {mapaHTML} from './mapa.js'
 import {conectarUbicacion,chooseZone,locateRequest,pointText} from './ubicacion.js'
 export {chooseZone,locateRequest}
 import {panel,serviceGroups} from './panels.js'
+import {bloquePortada,conectarConsultas,informeConsultas,conectarInforme} from './consultas.js'
 const $=s=>globalThis.document?.querySelector(s)
 const main=$('#main'), modal=$('#modal')
 const tabs={
   driver:{home:'Pedir auxilio',history:'Mis pedidos'},
   provider:{jobs:'Pedidos',profile:'Mi ficha',account:'Mi cuenta'},
-  admin:{overview:'Resumen',providers:'Prestadores',ledger:'Comisiones',rules:'Reglas',zones:'Cobertura',incidents:'Incidencias'}
+  admin:{overview:'Resumen',consultas:'Consultas',providers:'Prestadores',ledger:'Comisiones',rules:'Reglas',zones:'Cobertura',incidents:'Incidencias'}
 }
 const names={driver:'Conductor',provider:'Prestador',admin:'Administración'}
 const demos={driver:'Inés · Conductora',provider:'Auxilio del Cerro · Prestador',second:'Taller Norte · Prestador',crane:'Grúas del Valle · Prestador',admin:'Equipo DaleGo · Administración'}
@@ -133,6 +134,7 @@ function home(jobs){
     <img class="truck" src="/auxilio.svg" width="680" height="350" alt="">
     </section>
     ${current.length?`<div class="stack group"><h2>En curso</h2>${current.map(row).join('')}</div>`:''}
+    ${bloquePortada(ctx('home',jobs))}
     <section class="group"><div class="flex"><h2>Elegí un servicio</h2><button class="link" data-act="help">¿Cómo funciona?</button></div>
       <div id="catalog">${serviceCatalog(state.services,serviceFilter)}</div></section>
     ${state.trial?documentosDemo():''}
@@ -311,20 +313,23 @@ async function refresh(quiet=false){
     const jobView=tab==='job'&&/^[a-z0-9-]+$/i.test(key||'')
     let jobs=[],data
     if(jobView) data=await api('/api/jobs/'+key)
-    else if(state.user&&!['request','profile','account','rules','zones','incidents','ledger','providers'].includes(tab)) jobs=(await api('/api/jobs')).jobs
+    else if(state.user&&!['request','profile','account','rules','zones','incidents','ledger','providers','consultas'].includes(tab)) jobs=(await api('/api/jobs')).jobs
     if(version!==rev) return
     const result=JSON.stringify([route(),state,jobs,data])
     // Una cancelación retira los datos privados aun con un mensaje en edición.
     if(data?.job.status==='cancelled'&&lastStatus!=='cancelled')quiet=false
     if(quiet&&(result===lastResult||editing())) return
     const c=ctx(tab,jobs)
-    const html=jobView?detail(c,data):role()!=='driver'?await panel(c):tab==='history'?history(jobs):tab==='request'?request(key):home(jobs)
+    const html=jobView?detail(c,data):tab==='consultas'&&role()==='admin'?await informeConsultas(c):
+      role()!=='driver'?await panel(c):tab==='history'?history(jobs):tab==='request'?request(key):home(jobs)
     if(version!==rev||quiet&&editing()) return
     lastResult=result
     lastStatus=data?.job.status
     header(tab)
     ubicacion?.destroy();ubicacion=null
     main.innerHTML=html
+    if(tab==='home'&&role()==='driver')conectarConsultas(c,main)
+    if(tab==='consultas'&&role()==='admin')conectarInforme(c,main)
     const form=tab==='request'&&$('#request')
     if(form&&draft){
       conectarMotivos(form,draft.service)
@@ -355,9 +360,15 @@ async function guard(action){
 if(typeof document!=='undefined'){
   modal.addEventListener('close',()=>{const t=modal.querySelector('#toast');if(t)document.body.append(t)})
   document.addEventListener('click',event=>{
-    const el=event.target.closest('[data-act],[data-as],.skip')
+    const el=event.target.closest('[data-act],[data-as],.skip,a[data-service][data-vehicle-type]')
     if(!el) return
     if(el.matches('.skip')){event.preventDefault();main.focus();return}
+    if(el.dataset.service&&el.dataset.vehicleType){
+      const {service,vehicleType}=el.dataset
+      if(role()==='driver'&&Object.hasOwn(state.services,service)&&Object.hasOwn(state.vehicle_types,vehicleType))
+        draft={...newRequest(service,activeZone()?.id),vehicle_type:vehicleType}
+      return
+    }
     guard(async()=>{
       if(el.dataset.as) return signedIn((await api('/api/demo',{as:el.dataset.as})).user)
       switch(el.dataset.act){
@@ -481,7 +492,7 @@ if(typeof document!=='undefined'){
   })
   document.addEventListener('submit',event=>{
     const f=event.target
-    if(f.hasAttribute('data-pa-form')) return
+    if(f.hasAttribute('data-pa-form')||f.hasAttribute('data-consulta-form')) return
     event.preventDefault()
     const b=Object.fromEntries(new FormData(f))
     guard(async()=>{
