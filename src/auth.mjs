@@ -78,12 +78,14 @@ export async function bootstrap(db,demo,admin){
     return actors
   })
 }
-function sid(req){
-  return digest(req.headers.cookie?.match(/(?:^|;\s*)sid=([a-f0-9]{64})(?:;|$)/)?.[1]||'')
+function sid(req,cookieName){
+  const pair=req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))
+  const value=pair?.slice(cookieName.length+1)
+  return digest(value&&/^[a-f0-9]{64}$/.test(value)?value:'')
 }
-export async function currentUser(db,req){
+export async function currentUser(db,req,cookieName='sid'){
   return await db.get(`SELECT u.id,u.role,u.name,u.phone FROM users u JOIN sessions s ON u.id=s.user_id
-    WHERE s.id=? AND s.expires_at>?`,sid(req),now())||null
+    WHERE s.id=? AND s.expires_at>?`,sid(req,cookieName),now())||null
 }
 export async function state(db,user,demo){
   const settings=await settingsOf(db)
@@ -95,7 +97,7 @@ export async function state(db,user,demo){
   const needs_dni=user?.role==='driver'&&Boolean(await db.get('SELECT id FROM users WHERE id=? AND dni_hash IS NULL',user.id))
   return {user,demo,needs_dni,services:SERVICES,vehicle_types:VEHICLE_TYPES,transports:TRANSPORTS,settings,zones,profile,exemptions}
 }
-export async function auth({db,req,res,path,body,actors,secure}){
+export async function auth({db,req,res,path,body,actors,secure,cookieName='sid'}){
   let user=null, registration
   if(path==='/api/demo'){
     user=actors.get(body.as)
@@ -120,10 +122,10 @@ export async function auth({db,req,res,path,body,actors,secure}){
       }
       user=await insertUser(tx,...registration)
     }
-    await tx.run('DELETE FROM sessions WHERE id=? OR expires_at<=?',sid(req),now())
+    await tx.run('DELETE FROM sessions WHERE id=? OR expires_at<=?',sid(req,cookieName),now())
     if(user) await tx.run('INSERT INTO sessions(id,user_id,expires_at) VALUES (?,?,?)',
       digest(session),user.id,new Date(Date.now()+seconds*1000).toISOString())
   })
-  res.setHeader('Set-Cookie','sid='+(user?session:'')+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+(user?seconds:0)+(secure?'; Secure':''))
+  res.setHeader('Set-Cookie',cookieName+'='+(user?session:'')+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+(user?seconds:0)+(secure?'; Secure':''))
   return {user}
 }

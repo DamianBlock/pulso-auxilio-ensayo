@@ -1,5 +1,7 @@
 import {createServer} from 'node:http'
-import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto'
+import {createHmac,randomBytes,timingSafeEqual} from 'node:crypto'
+import {verificarClave} from './clave-consultas.mjs'
+import {canalApp,paginaApp} from './apps.mjs'
 import {once} from 'node:events'
 import {readFile} from 'node:fs/promises'
 import {openDb} from './db.mjs'
@@ -13,7 +15,8 @@ import {consultas,purgarConsultas} from './consultas.mjs'
 
 const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',webmanifest:'application/manifest+json',png:'image/png'}
 const assets=new Set(['index.html','style.css','app.js','detail.js','panels.js','panels.css','auxilio.svg','mark.svg','manifest.webmanifest','sw.js','icons.js','icon-180.png','icon-192.png','icon-512.png',
-  'motivos.js','motivos.css','mapa.js','mapa.css','ubicacion.js','traslado.js','traslado.css','identidad.js','identidad.css','comparar.css','consultas.js','consultas.css'])
+  'motivos.js','motivos.css','mapa.js','mapa.css','ubicacion.js','traslado.js','traslado.css','identidad.js','identidad.css','comparar.css','consultas.js','consultas.css',
+  'instalar.js','instalar.css','cliente-192.png','cliente-512.png','conductor-192.png','conductor-512.png'])
 const accountPaths=['/api/login','/api/register','/api/demo','/api/logout']
 function protect(res,secure){
   res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://photon.komoot.io https://router.project-osrm.org")
@@ -78,15 +81,6 @@ function limiter(){
     check(++record.count<=cap,'Demasiados intentos. Reintentá en un minuto.',429)
   }
 }
-// El perfil de administración de la práctica es público. Exigir además
-// una clave aleatoria en cada lectura, sin otorgar privilegios a la sesión.
-function autorizarInforme(method,body,verificador){
-  const valido=method==='POST'&&Object.keys(body).length===1&&typeof body.clave==='string'
-    &&body.clave.length>=32&&body.clave.length<=128&&typeof verificador==='string'
-    &&/^[0-9a-f]{64}$/.test(verificador)
-    &&timingSafeEqual(createHash('sha256').update(body.clave).digest(),Buffer.from(verificador,'hex'))
-  check(valido,'Acceso privado. Revisá la clave de administración.',403)
-}
 export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,example=false,listen=true,publicOrigin='',admin,production=false,trial=false,consultasSha256}={}){
   check(!example || demo,'El ejemplo solo está disponible en la demo.')
   if(trial)check(demo&&example&&!production&&!url&&!admin&&(!filename||filename===':memory:')&&publicOrigin.startsWith('https://'),
@@ -114,6 +108,18 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
   }
   async function dispose(){clearInterval(cleanup);await pool?.close();await base.close()}
   const limit=limiter(),secure=publicOrigin.startsWith('https://')
+  // El perfil de práctica es público. La autorización se renueva en cada lectura.
+  // Limitar también el costo simultáneo de scrypt entre prácticas distintas.
+  let verificaciones=0
+  async function autorizarInforme(method,body){
+    const error='Acceso privado. Revisá la clave de administración.'
+    check(method==='POST'&&Object.keys(body).length===1&&typeof body.clave==='string',error,403)
+    limit('informe:total',30)
+    check(verificaciones<2,'Reintentá en unos segundos.',429)
+    verificaciones++
+    try{check(await verificarClave(body.clave,consultasSha256),error,403)}
+    finally{verificaciones--}
+  }
   const sessions=visitas(secure)
   let origin=publicOrigin||'http://'+host+':'+(port||4310)
   const server=createServer({requestTimeout:20000,headersTimeout:10000},async (req,res)=>{
@@ -131,10 +137,12 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
         return send(res,{ok:true})
       }
       if(method==='GET' && !path.startsWith('/api/')){
+        if(trial&&await paginaApp(path,res))return
         const file=path==='/'?'index.html':path.slice(1)
         check(assets.has(file),'Recurso inexistente.',404)
         const content=await readFile(new URL('../public/'+file,import.meta.url))
-        res.writeHead(200,{'Content-Type':types[file.split('.').at(-1)]+'; charset=utf-8'})
+        const mime=types[file.split('.').at(-1)]
+        res.writeHead(200,{'Content-Type':mime==='image/png'?mime:mime+'; charset=utf-8'})
         return res.end(content)
       }
       let body={}
@@ -147,22 +155,25 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
         body=await parse(req)
       }
       if(trial&&path==='/api/state'&&method==='GET')limit('state'+req.socket.remoteAddress,300)
+      const {cookieName,rol}=canalApp(req,trial)
       scope=trial?await pool.acquire(req,res,path):local
       const {db,actors,examples}=scope
       if(method==='POST'&&accountPaths.includes(path)){
-        const response=await auth({db,path,body,actors,secure,req,res})
+        if(rol&&path==='/api/demo')check(actors.get(body.as)?.role===rol,'Perfil no disponible para esta app.',403)
+        const response=await auth({db,path,body,actors,secure,req,res,cookieName})
         if(!trial)sessions.clear(req,res)
         return send(res,response)
       }
       let visitCookie
       const dispatch=async tx=>{
-        const user=await currentUser(tx,req)
+        const user=await currentUser(tx,req,cookieName)
+        if(rol&&user)check(user.role===rol,'Perfil no disponible para esta app.',403)
         if(path==='/api/consultas'||path==='/api/admin/consultas'){
           if(demo&&path==='/api/admin/consultas'){
             check(user,'Ingresá para continuar.',401)
             check(user.role==='admin','Solo para administración.',403)
             limit('informe:'+user.id,12)
-            autorizarInforme(method,body,consultasSha256)
+            await autorizarInforme(method,body)
             return consultas({db:tx,user,path,method:'GET',body:{},trial})
           }
           const guest=!user&&path==='/api/consultas'&&method==='POST'
