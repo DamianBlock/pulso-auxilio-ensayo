@@ -37,15 +37,15 @@ export async function inProcess(server, url, { method, headers, body, signal }) 
   })
 }
 
-export async function fixture(t, demo = true, example = false) {
-  const app = await start({ filename: ':memory:', url: '', port: 0, demo, example, listen: network })
+export async function fixture(t, demo = true, example = false, { consultasSha256, admin } = {}) {
+  const app = await start({ filename: ':memory:', url: '', port: 0, demo, example, listen: network, consultasSha256, admin })
   t.after(() => app.close())
 
   async function session(as) {
-    let cookie = ''
+    let cookie = '', visit = ''
     async function raw(path, data, overrides = {}) {
       const headers = { Origin: app.origin, 'Content-Type': 'application/json' }
-      if (cookie) headers.Cookie = cookie
+      if (cookie || visit) headers.Cookie = [cookie,visit].filter(Boolean).join('; ')
       const method = data === undefined ? 'GET' : 'POST'
       const options = {
         method, headers: { ...headers, ...overrides },
@@ -57,6 +57,7 @@ export async function fixture(t, demo = true, example = false) {
       const response = network ? await fetch(url, options) : await inProcess(app.server, url, options)
       for (const item of response.headers.getSetCookie()) {
         if (item.startsWith('sid=')) cookie = item.split(';', 1)[0]
+        if (item.startsWith('dgVisita=')) visit = item.includes('Max-Age=0') ? '' : item.split(';', 1)[0]
       }
       const body = await response.json()
       return { status: response.status, headers: response.headers, body }
