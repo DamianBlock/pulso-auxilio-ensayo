@@ -3,7 +3,7 @@ import {openDb} from './db.mjs'
 import {bootstrap} from './auth.mjs'
 import {createExample} from './example.mjs'
 import {check} from './util.mjs'
-import {jobsApi} from './jobs.mjs'
+import {jobsApi,towMeters} from './jobs.mjs'
 
 // Importes ficticios en centavos para practicar desde un solo teléfono.
 // Las cotizaciones manuales siguen disponibles si se desmarca la simulación.
@@ -12,7 +12,7 @@ const examplesByService={
   battery:[1100000,0,0,'Asistencia de arranque'],
   mechanic:[1550000,0,0,'Revisión mecánica en el lugar'],
   maintenance:[1400000,1200000,300000,'Service con aceite y filtro'],
-  tow:[2400000,0,0,'Traslado al taller dentro de la localidad'],
+  tow:[2400000,0,0,'Carga y descarga'],
   locksmith:[1900000,0,0,'Visita de cerrajería con acreditación de titularidad'],
   fuel:[300000,600000,0,'Entrega y combustible de ejemplo'],
   parts:[200000,0,1500000,'Compra y entrega del repuesto solicitado'],
@@ -24,12 +24,27 @@ const examplesByService={
 export async function trialQuotes(db,actors,id,service){
   const [labor,materials,parts,description]=examplesByService[service]
   const path='/api/jobs/'+id+'/quotes'
-  for(const [as,travel,eta_min] of [['provider',500000,32],['second',600000,15]]){
+  const towing=service==='tow'
+  const job=towing?await db.get('SELECT service,lat,lon,destination_lat,destination_lon,route_m FROM jobs WHERE id=?',id):null
+  const meters=towing?towMeters(job):null
+  // Ejemplos exclusivamente para el ensayo. El traslado incluye la salida
+  // y una parte por metro del recorrido. La carga se muestra en mano de obra.
+  const options=towing?[['provider',500000,32,200000],['crane',600000,15,260000]]
+                      :[['provider',500000,32],['second',600000,15]]
+  for(const [as,base,eta_min,perKm] of options){
     const user=actors.get(as)
     if(!user)continue
+    const travel=towing?Number(BigInt(base)+(BigInt(meters)*BigInt(perKm)+500n)/1000n):base
+    let note='Presupuesto simulado · '+description
+    if(towing){
+      const money=value=>'$'+(BigInt(value)/100n).toLocaleString('es-AR')
+      const km=(meters/1000).toLocaleString('es-AR',{maximumFractionDigits:3})
+      note+=' · Salida '+money(base)+' + '+money(perKm)+'/km por '+km+' km'+
+        (job.route_m==null?' en línea recta':' de ruta estimada')+'. Sin adicionales.'
+    }
     try{
       await jobsApi({db,user,path,method:'POST',body:{
-        travel,labor,materials,parts,other:0,extra:0,eta_min,note:'Presupuesto simulado · '+description
+        travel,labor,materials,parts,other:0,extra:0,eta_min,note
       }})
     }catch(error){
       // La misma autorización que al cotizar manualmente decide si el

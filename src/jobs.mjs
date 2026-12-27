@@ -17,7 +17,7 @@ async function profileFor(db, providerId) {
 
 function matches(job, profile) {
   return job.status === 'open' && job.zone_active && profile?.zone_active &&
-    profile.approved && profile.available && profile.services.includes(job.service) &&
+    profile.approved && profile.documentation?.valid && profile.available && profile.services.includes(job.service) &&
     profile.vehicle_types.includes(job.vehicle_type==='unspecified'?'car':job.vehicle_type) &&
     !(job.service==='tow' && profile.transport==='moto') &&
     (!job.personal_provider_id || (job.personal_approved && job.personal_provider_id === profile.id)) &&
@@ -40,8 +40,47 @@ function hideContact(text) {
     .replace(/\S+@\S+\.\S+/g, '[correo oculto]')
 }
 
+const routeKeys = ['destination_address', 'destination_lat', 'destination_lon', 'route_m']
+
+function routeFields(body, service, lat, lon) {
+  const route = {destination_address:null, destination_lat:null, destination_lon:null, route_m:null}
+  if (routeKeys.every(key => body[key] == null)) return route
+  check(service === 'tow', 'Solo los traslados en grúa admiten destino.')
+  route.destination_address = str(body.destination_address, 3, 200, 'Destino')
+  route.destination_lat = coord(body.destination_lat, -90, 90)
+  route.destination_lon = coord(body.destination_lon, -180, 180)
+  const straight = distance(lat, lon, route.destination_lat, route.destination_lon) * 1000
+  check(straight >= 20 && straight <= 500000, 'Elegí otro destino, entre 20 metros y 500 km del origen.')
+  if (body.route_m != null) {
+    // La ruta enviada es una estimación para la vista previa. No liquida
+    // cargos reales. Acotar desvíos evita distancias arbitrarias del cliente.
+    route.route_m = int(body.route_m, Math.round(straight), Math.min(500000, Math.round(straight * 5 + 2000)),
+      'La distancia de la ruta')
+  }
+  return route
+}
+
+export function towMeters(job) {
+  if (job.service !== 'tow' || job.destination_lat == null) return null
+  return job.route_m ?? Math.round(distance(job.lat, job.lon, job.destination_lat, job.destination_lon) * 1000)
+}
+
+function routeSummary(job) {
+  const meters = towMeters(job)
+  if (meters === null) return {}
+  return {tow_km: Math.round(meters / 10) / 100, tow_estimated: job.route_m == null}
+}
+
 function projectForViewer(job, user, profile) {
   const { zone_active, zone_lat, zone_lon, zone_radius, personal_approved, ...row } = job
+  const route = routeSummary(job)
+  Object.assign(row,route)
+  // Las coordenadas y la referencia de destino quedan entre el cliente
+  // y el prestador elegido. Al cancelar se revoca también este acceso.
+  if (job.service !== 'tow' || !(user.id === job.driver_id ||
+      (user.id === job.provider_id && job.status !== 'cancelled'))) {
+    for (const key of routeKeys) delete row[key]
+  }
   if (user.role !== 'provider') {
     delete row.quoted
     return row
@@ -61,7 +100,7 @@ function projectForViewer(job, user, profile) {
     description: hideContact(row.description), zone_id: row.zone_id, zone_name: row.zone_name,
     provider_id: null, personal_provider_id: row.personal_provider_id, status: row.status,
     created_at: row.created_at, updated_at: row.updated_at,
-    quoted: row.quoted, quote_count: row.quote_count, distance_km: Math.round(km)
+    quoted: row.quoted, quote_count: row.quote_count, distance_km: Math.round(km), ...route
   }
 }
 
@@ -100,7 +139,18 @@ async function list(db, user, profile) {
   return { jobs }
 }
 
-async function detail(db, user, row, profile) {
+// Solo el servidor de ensayo entrega los actores de la práctica. Nunca se
+// agregan reseñas ficticias a la base. Una reseña efectiva tiene prioridad.
+function reputation(q, actors) {
+  if (actors && q.rating == null) {
+    for (const [key, rating, review_count] of [['provider', 4.7, 38], ['second', 4.8, 22], ['crane', 4.9, 54]]) {
+      if (actors.get(key)?.id === q.provider_id) return {rating, review_count, demo_rating:true}
+    }
+  }
+  return {rating: q.rating === null ? null : Number(q.rating), review_count:Number(q.review_count), demo_rating:false}
+}
+
+async function detail(db, user, row, profile, demoActors) {
   const provider = user.role === 'provider'
   const authorized = participant(row, user) || user.role === 'admin'
   if (!authorized) {
@@ -135,7 +185,7 @@ async function detail(db, user, row, profile) {
   const quotes = rawQuotes.map(q => {
     const filter = user.role === 'driver' && (row.quote_id !== q.id || row.status === 'cancelled')
     return { ...q, ...totals(q), ...(openForDriver ? {can_accept: Number(eligible.has(q.provider_id))} : {}),
-      rating: q.rating === null ? null : Number(q.rating),
+      ...reputation(q, demoActors),
       provider_name: filter ? hideContact(q.provider_name) : q.provider_name,
       note: filter ? hideContact(q.note) : q.note }
   })
@@ -193,6 +243,7 @@ async function create(db, user, body, onCreated) {
     'Elegí auto o moto para el pedido.')
   const description = str(body.description, 3, 800, 'Descripción')
   const address = str(body.address, 3, 200, 'Dirección')
+  const route = routeFields(body,service,lat,lon)
   const personal = body.personal_provider_id == null || body.personal_provider_id === ''
     ? null : str(body.personal_provider_id, 1, 100, 'Prestador')
 
@@ -208,7 +259,7 @@ async function create(db, user, body, onCreated) {
       JOIN jobs j ON j.id = r.job_id AND j.driver_id = r.driver_id
       WHERE r.driver_id = ? AND r.request_id = ?`, user.id, requestId)
     if (original) {
-      const fields = { zone_id: zoneId, service, lat, lon, vehicle, vehicle_type:vehicleType, description, address, personal_provider_id: personal }
+      const fields = { zone_id: zoneId, service, lat, lon, vehicle, vehicle_type:vehicleType, description, address, personal_provider_id: personal, ...route }
       check(Object.entries(fields).every(([key, value]) => original[key] === value),
         'Este identificador ya se usó para otro pedido. Revisá tu historial antes de crear uno nuevo.', 409)
       return { id: original.id }
@@ -216,6 +267,8 @@ async function create(db, user, body, onCreated) {
   }
 
   check(Object.hasOwn(SERVICES, service), 'Elegí un servicio válido.')
+  // Se permite repetir sin cambios un pedido previo a la migración 004.
+  check(service !== 'tow' || route.destination_address, 'Marcá el destino de la grúa y completá su dirección.')
   const zone = await db.get('SELECT * FROM zones WHERE id = ? AND active = 1', zoneId)
   check(zone && distance(zone.lat, zone.lon, lat, lon) <= zone.radius_km,
     'La ubicación está fuera de la cobertura activa de la localidad.')
@@ -230,9 +283,10 @@ async function create(db, user, body, onCreated) {
   }
   await db.run(`INSERT INTO jobs
     (id, driver_id, zone_id, service, vehicle, vehicle_type, description, address, lat, lon, status,
-     provider_id, quote_id, personal_provider_id, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, NULL, ?, ?, ?)`,
-    jobId, user.id, zoneId, service, vehicle, vehicleType, description, address, lat, lon, personal, stamp, stamp)
+     provider_id, quote_id, personal_provider_id, created_at, updated_at, destination_address, destination_lat, destination_lon, route_m)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+    jobId, user.id, zoneId, service, vehicle, vehicleType, description, address, lat, lon, personal, stamp, stamp,
+    route.destination_address, route.destination_lat, route.destination_lon, route.route_m)
   if (requestId) {
     await db.run('INSERT INTO job_requests (driver_id, request_id, job_id) VALUES (?, ?, ?)',
       user.id, requestId, jobId)
@@ -258,10 +312,11 @@ async function quote(db, user, job, body, profile) {
   const note = str(body.note ?? '', body.extra || body.other ? 3 : 0, 800, 'Detalle de la propuesta')
   const quoteId = id()
   const stamp = now()
+  const approachKm = Math.round(distance(profile.lat, profile.lon, job.lat, job.lon) * 10) / 10
   await db.run(`INSERT INTO quotes
-    (id, job_id, provider_id, travel, labor, extra, materials, parts, other, note, eta_min, created_at, transport)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    quoteId, job.id, user.id, ...amounts, note, eta, stamp, profile.transport)
+    (id, job_id, provider_id, travel, labor, extra, materials, parts, other, note, eta_min, created_at, transport, distance_km)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    quoteId, job.id, user.id, ...amounts, note, eta, stamp, profile.transport, approachKm)
   await db.run('UPDATE jobs SET updated_at = ? WHERE id = ?', stamp, job.id)
   return { id: quoteId }
 }
@@ -286,7 +341,7 @@ async function accept(db, user, job, body) {
   const stamp = now()
   const promotion = Date.parse(settings.promo_until) > Date.parse(stamp)
   const reason = personal ? 'personal' : !settings.commission_enabled ? 'disabled' : promotion ? 'promotion' : null
-  const terms = { ...settings, exemption_reason: reason, exemption_id: personal?.id ?? null }
+  const terms = { ...settings, exemption_reason: reason, exemption_id: personal?.id ?? null, ...routeSummary(job) }
   const { total, base, commission } = calculate(chosen, settings, Boolean(reason))
   // El volumen de servicios y todos los saldos derivados deben seguir siendo
   // representables por la API. Reservar margen al contratar evita trabar el cierre.
@@ -374,7 +429,7 @@ const actions = Object.freeze({ quotes: quote, accept, status: advance, messages
 
 // Las escrituras entran con una transacción serializada de la capa HTTP.
 // Se vuelven a leer estado, aprobación, cobertura y condiciones dentro de ella.
-export async function jobsApi({ db, user, method, path, body, onCreated }) {
+export async function jobsApi({ db, user, method, path, body, onCreated, demoActors }) {
   if (path !== '/api/jobs' && !path.startsWith('/api/jobs/')) return
   const profile = user.role === 'provider' ? await profileFor(db, user.id) : null
   if (path === '/api/jobs') {
@@ -391,6 +446,6 @@ export async function jobsApi({ db, user, method, path, body, onCreated }) {
   requirePermission(user.role !== 'provider' || profile?.approved)
   const job = await db.get(selectJobs + ' WHERE j.id = ?', user.id, jobId)
   requireVisible(job)
-  if (reading) return detail(db, user, job, profile)
+  if (reading) return detail(db, user, job, profile, demoActors)
   return actions[action](db, user, job, body, profile)
 }

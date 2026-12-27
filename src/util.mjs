@@ -69,7 +69,23 @@ export async function recordSettings(db,actorId){
     SELECT updated_at,?,commission_bps,commission_enabled,cash_enabled,transfer_enabled,
       free_registration,monthly_cents,registration_cents,promo_until FROM settings WHERE id='main'`,actorId)
 }
-export const profileRow=row=>row ? {...row,services:JSON.parse(row.services),vehicle_types:JSON.parse(row.vehicle_types)} : null
+const fechaLocal=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Argentina/Tucuman'})
+export function vigente(value){
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||value<fechaLocal.format(Date.now()))return false
+  const date=new Date(value+'T00:00:00Z')
+  return Number.isFinite(+date)&&date.toISOString().slice(0,10)===value
+}
+// Consultar las vigencias también al aceptar una oferta. Solo se exponen fechas
+// y estado al titular y a administración, nunca la huella de la presentación.
+export function estadoDocumental(stored){
+  if(!stored)return {valid:false,submitted:false}
+  const {example,fingerprint,licencia_hasta,seguro_hasta}=JSON.parse(stored)
+  const submitted=example===true||/^[0-9a-f]{32}:[0-9a-f]{64}$/.test(fingerprint)
+  const valid=submitted&&vigente(licencia_hasta)&&vigente(seguro_hasta)
+  return {submitted,valid,example:example===true,licencia_hasta,seguro_hasta}
+}
+export const profileRow=row=>row ? {...row,services:JSON.parse(row.services),vehicle_types:JSON.parse(row.vehicle_types),
+  documentation:estadoDocumental(row.documentation)} : null
 export async function audit(db,user,action,detail){
   await db.run('INSERT INTO audit (id,actor_id,action,detail,created_at) VALUES (?,?,?,?,?)',id(),user.id,action,detail,now())
 }

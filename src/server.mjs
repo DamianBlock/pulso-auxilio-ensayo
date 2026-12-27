@@ -11,10 +11,10 @@ import {trialPool,trialQuotes} from './trial.mjs'
 
 const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',webmanifest:'application/manifest+json',png:'image/png'}
 const assets=new Set(['index.html','style.css','app.js','detail.js','panels.js','panels.css','auxilio.svg','mark.svg','manifest.webmanifest','sw.js','icons.js','icon-180.png','icon-192.png','icon-512.png',
-  'motivos.js','motivos.css','mapa.js','mapa.css','ubicacion.js'])
+  'motivos.js','motivos.css','mapa.js','mapa.css','ubicacion.js','traslado.js','traslado.css','identidad.js','identidad.css','comparar.css'])
 const accountPaths=['/api/login','/api/register','/api/demo','/api/logout']
 function protect(res,secure){
-  res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://photon.komoot.io")
+  res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://photon.komoot.io https://router.project-osrm.org")
   res.setHeader('X-Content-Type-Options','nosniff')
   res.setHeader('Referrer-Policy','no-referrer')
   res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=(self)')
@@ -121,7 +121,7 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
           return view
         }
         check(user,'Ingresá para continuar.',401)
-        const ctx={db:tx,method,path,user,body}
+        const ctx={db:tx,method,path,user,body,trial,demoActors:trial?actors:null}
         if(trial&&method==='POST'&&path==='/api/jobs'&&body.simulate===true){
           ctx.onCreated=id=>trialQuotes(tx,actors,id,body.service.trim())
         }

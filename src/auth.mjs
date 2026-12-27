@@ -1,5 +1,6 @@
 import {randomBytes, scrypt, timingSafeEqual, createHash} from 'node:crypto'
 import {promisify} from 'node:util'
+import {ejemploDocumental,huellaDni} from './identidad.mjs'
 import config from '../config/defaults.json' with {type:'json'}
 import {check, id, now, str, phone, SERVICES, VEHICLE_TYPES, TRANSPORTS, settingsOf, recordSettings, profileRow} from './util.mjs'
 
@@ -23,10 +24,10 @@ async function matches(pass,stored){
   const out=await key(validate(pass),salt)
   return Boolean(expected && timingSafeEqual(out,Buffer.from(expected,'hex')))
 }
-async function insertUser(db,role,name,number,hashed){
+async function insertUser(db,role,name,number,hashed,dniHash=null){
   const user={id:id(),role,name,phone:number}
-  await db.run('INSERT INTO users(id,role,name,phone,password_hash,created_at) VALUES (?,?,?,?,?,?)',
-    user.id,role,name,number,hashed,now())
+  await db.run('INSERT INTO users(id,role,name,phone,password_hash,created_at,dni_hash) VALUES (?,?,?,?,?,?,?)',
+    user.id,role,name,number,hashed,now(),dniHash)
   if(role==='provider'){
     await db.run('INSERT INTO subscriptions(provider_id,terms,created_at) VALUES (?,?,?)',
       user.id,JSON.stringify(await settingsOf(db)),now())
@@ -51,17 +52,21 @@ export async function bootstrap(db,demo,admin){
     if(demo){
       const zone=await tx.get('SELECT * FROM zones WHERE name=?',config.zones[0][0])
       let index=0
-      for(const [as,name] of [['driver','Inés Luna'],['provider','Auxilio del Cerro'],['second','Taller Norte'],['admin','Equipo DaleGo']]){
-        const role=as==='second'?'provider':as
+      for(const [as,name] of [['driver','Inés Luna'],['provider','Auxilio del Cerro'],['second','Taller Norte'],['admin','Equipo DaleGo'],['crane','Grúas del Valle']]){
+        const role=as==='second'||as==='crane'?'provider':as
         const user=await insertUser(tx,role,name,'+549381000000'+(++index),'!')
         actors.set(as,user)
         if(role==='provider'){
-          const transport=as==='second'?'moto':'van'
-          const services=Object.keys(SERVICES).filter(k=>transport!=='moto'||k!=='tow')
+          const transport=as==='second'?'moto':as==='crane'?'tow':'van'
+          const services=as==='crane'?['tow']:Object.keys(SERVICES).filter(k=>transport!=='moto'||k!=='tow')
           await tx.run(`INSERT INTO providers(id,services,zone_id,lat,lon,radius_km,schedule,available,approved,bio,vehicle_types,transport)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,user.id,JSON.stringify(services),zone.id,zone.lat+index/100,zone.lon,
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,user.id,JSON.stringify(services),zone.id,zone.lat+(as==='crane'?-0.008:index/100),zone.lon,
             35,'Todos los días',1,1,'Prestador ficticio para practicar.',JSON.stringify(Object.keys(VEHICLE_TYPES)),transport)
         }
+      }
+      await tx.run('UPDATE users SET dni_hash=? WHERE id=?','demo',actors.get('driver').id)
+      for(const actor of actors.values()){
+        if(actor.role==='provider')await tx.run('UPDATE providers SET documentation=? WHERE id=?',ejemploDocumental(),actor.id)
       }
     }else if(admin?.phone||admin?.password){
       check(admin.phone&&admin.password,'Definí ADMIN_PHONE y ADMIN_PASSWORD juntos.')
@@ -87,7 +92,8 @@ export async function state(db,user,demo){
   const profile=user?.role==='provider'?profileRow(await db.get('SELECT * FROM providers WHERE id=?',user.id)):null
   const exemptions=user?.role==='driver'?await db.all(`SELECT e.provider_id, u.name AS provider_name FROM exemptions e
     JOIN users u ON u.id=e.provider_id WHERE driver_id=? AND approved=1`,user.id):[]
-  return {user,demo,services:SERVICES,vehicle_types:VEHICLE_TYPES,transports:TRANSPORTS,settings,zones,profile,exemptions}
+  const needs_dni=user?.role==='driver'&&Boolean(await db.get('SELECT id FROM users WHERE id=? AND dni_hash IS NULL',user.id))
+  return {user,demo,needs_dni,services:SERVICES,vehicle_types:VEHICLE_TYPES,transports:TRANSPORTS,settings,zones,profile,exemptions}
 }
 export async function auth({db,req,res,path,body,actors,secure}){
   let user=null, registration
@@ -96,7 +102,8 @@ export async function auth({db,req,res,path,body,actors,secure}){
     check(user,'Perfil de práctica no disponible.',404)
   }else if(path==='/api/register'){
     check(['provider','driver'].includes(body.role),'Rol no permitido.',403)
-    registration=[body.role,str(body.name,2,80,'Nombre'),phone(body.phone),await hash(body.password)]
+    const dniHash=body.role==='driver'?await huellaDni(body.dni):null
+    registration=[body.role,str(body.name,2,80,'Nombre'),phone(body.phone),await hash(body.password),dniHash]
   }else if(path==='/api/login'){
     const record=await db.get('SELECT * FROM users WHERE phone=?',phone(body.phone))
     check(await matches(body.password,record?.password_hash),'Celular o contraseña incorrectos.',401)

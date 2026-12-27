@@ -1,11 +1,14 @@
-import {check,str,int,coord,distance,now,id,SERVICES,isLegacyService,VEHICLE_TYPES,TRANSPORTS,flag,phone,profileRow,settingsOf,recordSettings,audit} from './util.mjs'
+import {check,str,int,coord,distance,now,id,SERVICES,isLegacyService,VEHICLE_TYPES,TRANSPORTS,flag,phone,profileRow,settingsOf,recordSettings,audit,estadoDocumental} from './util.mjs'
+import {huellaDni,prepararDocumentos} from './identidad.mjs'
 
 const max=Number.MAX_SAFE_INTEGER
 const byId=value=>str(value,1,80,'Identificador')
 async function balance(db,provider){
   return int((await db.get('SELECT COALESCE(SUM(amount),0) AS value FROM ledger WHERE provider_id=?',provider)).value,0,max)
 }
-async function updateProfile(db,user,b){
+async function updateProfile(db,user,b,trial){
+  if(trial)check(!['dni','licencia','patente','cedula','seguro','foto'].some(key=>Object.hasOwn(b,key)),
+    'La demo solo admite documentos de ejemplo.')
   const zone=await db.get('SELECT * FROM zones WHERE id=? AND active=1',byId(b.zone_id))
   check(zone,'Elegí una localidad con cobertura.')
   const lat=coord(b.lat,-90,90),lon=coord(b.lon,-180,180)
@@ -28,22 +31,25 @@ async function updateProfile(db,user,b){
     'Indicá el medio que usás para llegar al lugar.')
   check(transport!=='moto'||!b.services.includes('tow'),'Para ofrecer grúa y remolque necesitás otro medio de traslado.')
   const revised=existing && (existing.zone_id!==zone.id || JSON.stringify(JSON.parse(existing.services).sort())!==services ||
-    existing.vehicle_types!==vehicleTypes || existing.transport!==transport)
+    existing.vehicle_types!==vehicleTypes || existing.transport!==transport || b.documents!==undefined)
   if(revised) check(!await db.get("SELECT id FROM jobs WHERE provider_id=? AND status NOT IN ('completed','cancelled')",user.id),
-    'Terminá los trabajos en curso antes de cambiar tu localidad, servicios, vehículos o medio de llegada.',409)
+    'Terminá los trabajos en curso antes de cambiar la ficha o presentar nuevos documentos.',409)
+  const documentation=b.documents===undefined?existing?.documentation:await prepararDocumentos(b.documents,trial)
+  check(existing?.transport===transport||b.documents!==undefined,'Presentá la documentación para el medio de llegada elegido.')
+  check(estadoDocumental(documentation).valid,'Completá o renová los documentos personales y del vehículo.')
   const approved=revised?0:(existing?.approved||0)
-  await db.run(`INSERT INTO providers(id,zone_id,lat,lon,radius_km,schedule,services,available,bio,approved,vehicle_types,transport)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET zone_id=excluded.zone_id,
+  await db.run(`INSERT INTO providers(id,zone_id,lat,lon,radius_km,schedule,services,available,bio,approved,vehicle_types,transport,documentation)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET zone_id=excluded.zone_id,
     lat=excluded.lat,lon=excluded.lon,radius_km=excluded.radius_km,schedule=excluded.schedule,
     services=excluded.services,available=excluded.available,bio=excluded.bio,approved=excluded.approved,
-    vehicle_types=excluded.vehicle_types,transport=excluded.transport`,
+    vehicle_types=excluded.vehicle_types,transport=excluded.transport,documentation=excluded.documentation`,
     user.id,zone.id,lat,lon,coord(b.radius_km,1,500),str(b.schedule,2,160,'Horario'),services,flag(b.available),
-    str(b.bio??'',0,400,'Descripción'),approved,vehicleTypes,transport)
+    str(b.bio??'',0,400,'Descripción'),approved,vehicleTypes,transport,documentation)
   return {ok:true,approved}
 }
-async function providerApi({db,user,path,method,body:b}){
+async function providerApi({db,user,path,method,body:b,trial}){
   check(user.role==='provider','Solo para prestadores.',403)
-  if(path==='/api/profile'&&method==='POST') return updateProfile(db,user,b)
+  if(path==='/api/profile'&&method==='POST') return updateProfile(db,user,b,trial)
   if(path==='/api/account'&&method==='GET'){
     const ledger=await db.all('SELECT * FROM ledger WHERE provider_id=? ORDER BY created_at DESC',user.id)
     const exemptions=await db.all(`SELECT e.*,u.name AS driver_name FROM exemptions e
@@ -131,6 +137,15 @@ async function zone(db,b){
 }
 export async function management(ctx){
   const {db,user,path,body:b,method}=ctx
+  // Paso de actualización para cuentas anteriores a 004. La misma transacción
+  // revierte la huella si la solicitud de auxilio es rechazada.
+  if(path==='/api/jobs'&&method==='POST'&&user.role==='driver'){
+    if(ctx.trial)check(b.dni===undefined||b.dni==='DEMO-DNI','Usá el DNI de ejemplo.')
+    else if(await db.get('SELECT id FROM users WHERE id=? AND dni_hash IS NULL',user.id)){
+      await db.run('UPDATE users SET dni_hash=? WHERE id=? AND dni_hash IS NULL',await huellaDni(b.dni),user.id)
+    }
+    delete b.dni
+  }
   if(['/api/profile','/api/account','/api/exemptions'].includes(path)) return providerApi(ctx)
   if(!path.startsWith('/api/admin')) return
   check(user.role==='admin','Solo para administración.',403)
@@ -143,6 +158,13 @@ export async function management(ctx){
     case '/api/admin/approve':
     case '/api/admin/exemption':{
       const table=path.endsWith('approve')?'providers':'exemptions'
+      if(table==='providers'&&b.approved===1){
+        const p=await db.get('SELECT documentation FROM providers WHERE id=?',byId(b.id))
+        check(p,'No se encontró la ficha.',404)
+        const docs=estadoDocumental(p.documentation)
+        check(docs.valid,'Faltan documentos o hay vencimientos pendientes.',409)
+        check(docs.example||b.documents_reviewed===true,'Confirmá el cotejo personal y del vehículo antes de habilitar la ficha.',409)
+      }
       const {changes}=await db.run('UPDATE '+table+' SET approved=? WHERE id=?',flag(b.approved),byId(b.id))
       check(changes,'No se encontró la ficha.',404)
       detail=b.id+' · '+(b.approved?'aprobado':'suspendido')
