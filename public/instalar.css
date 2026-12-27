@@ -1,0 +1,21 @@
+.dg-apps{margin-top:20px}
+.dg-apps h2{font-size:1.18rem;margin-bottom:12px}
+.dg-apps-opciones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dg-apps-opciones .btn{justify-content:flex-start;gap:12px;text-align:left;padding:13px 16px}
+.dg-apps-opciones .btn span{min-width:0;flex:1}
+.dg-apps-opciones .btn small{display:block;font-weight:450;font-size:.86rem;color:inherit;margin-top:3px}
+.dg-apps-opciones .dark svg:first-child{color:var(--lime)}
+.dg-instalar.card{margin-bottom:16px;padding:10px 18px;background:#eef6e2;border-color:#d8e9be}
+.dg-instalar [hidden],.dg-instalar [role=status]:empty{display:none}
+.dg-instalar-cabecera,.dg-instalar-opciones,.dg-instalar-cabecera strong,.dg-instalar .link{display:flex;align-items:center;gap:8px}
+.dg-instalar-cabecera,.dg-instalar-opciones{flex-wrap:wrap;justify-content:space-between;gap:2px 14px}
+.dg-instalar .link,.dg-instalar summary{font-size:.9rem;min-height:44px}
+.dg-instalar summary{padding:11px 0}
+.dg-instalar .btn{min-height:44px;padding:9px 16px}
+.dg-instalar details[open]{width:100%}
+.dg-instalar p,.dg-instalar small{display:block;margin-bottom:8px;font-size:.91rem}
+@media(max-width:720px){
+  .dg-apps-opciones{grid-template-columns:minmax(0,1fr);gap:9px}
+  .dg-apps-opciones .btn{gap:10px;padding:12px}
+  .dg-instalar.card{padding:9px 14px}
+}

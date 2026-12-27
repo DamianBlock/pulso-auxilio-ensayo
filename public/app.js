@@ -8,6 +8,8 @@ import {conectarUbicacion,chooseZone,locateRequest,pointText} from './ubicacion.
 export {chooseZone,locateRequest}
 import {panel,serviceGroups} from './panels.js'
 import {bloquePortada,conectarConsultas,informeConsultas,conectarInforme} from './consultas.js'
+import {iniciarInstalacion,opcionesApps,barraInstalacion,conectarInstalacion} from './instalar.js'
+const tipoApp=({'/cliente/':'cliente','/conductor/':'conductor'})[globalThis.location?.pathname]||''
 const $=s=>globalThis.document?.querySelector(s)
 const main=$('#main'), modal=$('#modal')
 const tabs={
@@ -15,8 +17,8 @@ const tabs={
   provider:{jobs:'Pedidos',profile:'Mi ficha',account:'Mi cuenta'},
   admin:{overview:'Resumen',consultas:'Consultas',providers:'Prestadores',ledger:'Comisiones',rules:'Reglas',zones:'Cobertura',incidents:'Incidencias'}
 }
-const names={driver:'Conductor',provider:'Prestador',admin:'Administración'}
-const demos={driver:'Inés · Conductora',provider:'Auxilio del Cerro · Prestador',second:'Taller Norte · Prestador',crane:'Grúas del Valle · Prestador',admin:'Equipo DaleGo · Administración'}
+const names={driver:'Cliente',provider:'Prestador',admin:'Administración'}
+const demos={driver:'Inés · Cliente',provider:'Auxilio del Cerro · Prestador',second:'Taller Norte · Prestador en moto',crane:'Grúas del Valle · Prestador',admin:'Equipo DaleGo · Administración'}
 const copy={
   tire:'Pinchadura o cambio de rueda',
   battery:'Problemas de arranque o batería descargada',
@@ -69,7 +71,8 @@ function dialog(title,body){
   if(!modal.open) modal.showModal()
 }
 async function api(path,body){
-  const r=await fetch(path,body===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  const headers=tipoApp?{'X-DaleGo-App':tipoApp}:{}
+  const r=await fetch(path,body===undefined?{cache:'no-store',headers}:{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)})
   const data=await r.json()
   if(!r.ok){
     if(r.status===401&&state?.user){
@@ -92,7 +95,7 @@ function header(tab){
   $('#head').innerHTML=`<div class="wrap bar">
     <a class="brand" href="#${defaultTab()}"><img src="/mark.svg" width="39" height="39" alt=""><b>DaleGo</b></a>
     <nav aria-label="Secciones">${nav}</nav>
-    <div class="tools">${state.demo?`<button data-act="demo" class="demo">${icon('swap',16)} ${state.trial?'Perfiles':'Demo'}</button>`:''}
+    <div class="tools">${state.demo&&tipoApp!=='cliente'?`<button data-act="demo" class="demo">${icon('swap',16)} ${state.trial?'Perfiles':'Demo'}</button>`:''}
     ${u?`<button class="avatar" aria-label="Cuenta de ${esc(u.name)}" data-act="account">${esc(u.name.slice(0,1).toUpperCase())}</button>`:
     state.trial?'':`<button data-act="login" class="btn dark">${icon('user',18)} Ingresar</button>`}</div></div>
     ${state.trial?`<div class="trial-note"><strong>${u?esc(u.name)+' · ':''}Demo</strong> · Usá datos ficticios. Sin pedidos ni pagos reales.</div>`:''}`
@@ -133,11 +136,12 @@ function home(jobs){
     </div>`:''}</div>
     <img class="truck" src="/auxilio.svg" width="680" height="350" alt="">
     </section>
+    ${state.trial&&!tipoApp?opcionesApps():''}
     ${current.length?`<div class="stack group"><h2>En curso</h2>${current.map(row).join('')}</div>`:''}
     ${bloquePortada(ctx('home',jobs))}
     <section class="group"><div class="flex"><h2>Elegí un servicio</h2><button class="link" data-act="help">¿Cómo funciona?</button></div>
       <div id="catalog">${serviceCatalog(state.services,serviceFilter)}</div></section>
-    ${state.trial?documentosDemo():''}
+    ${state.trial&&!tipoApp?documentosDemo():''}
     <section class="invite flex">
       ${serviceBike}
       <div><h2>¿Hacés auxilio o service a domicilio?</h2><p>También podés ir en moto. Indicá qué vehículos atendés y hasta dónde llegás.</p></div>
@@ -237,7 +241,7 @@ function request(service){
     <aside class="card stack"><h2>Antes de pedir</h2><p>Recibí propuestas sin compromiso. Vas a poder comparar el importe, la demora y las calificaciones antes de elegir.</p>
       ${state.trial||state.needs_dni?campoDni(!!state.trial):''}
       ${state.trial?`<div class="notice stack"><label class="inline"><input type="checkbox" name="simulate" ${draft.simulate===false?'':'checked'}> Recibir presupuestos simulados</label>
-      <small>Usá Tafí Viejo para ver propuestas de ejemplo. Podés desmarcar esta opción y cotizar vos desde Perfiles.</small></div>`:
+      <small>Usá Tafí Viejo para ver propuestas de ejemplo. Podés desmarcar esta opción y cotizar vos desde ${tipoApp?'la app Conductor en este navegador':'Perfiles'}.</small></div>`:
       `<div class="notice">${icon('shield',20)} Solo el prestador que contrates recibirá tu dirección y teléfono. DaleGo accede para gestionar el servicio.</div>`}
       ${state.exemptions.length?`<label>Canal del pedido<select name="personal_provider_id"><option value="">Pedido abierto · Comparar</option>${state.exemptions.map(x=>`<option value="${x.provider_id}" ${draft.personal_provider_id===x.provider_id?'selected':''}>Directo · ${esc(x.provider_name)}</option>`).join('')}</select></label>`:''}
       <button class="btn">Revisar pedido ${icon('arrow',18)}</button>
@@ -246,8 +250,9 @@ function request(service){
     </aside></form></div>`
 }
 function renderDemo(){
+  const disponibles=Object.entries(demos).filter(([as])=>!tipoApp||(tipoApp==='cliente'?as==='driver':['provider','crane','second'].includes(as)))
   dialog('Probar perfiles',`<p>${state.trial?'Cada navegador tiene su propia práctica. Podés cambiar de perfil sin perder el pedido. La práctica se borra al cabo de una hora o al reiniciar el servidor. Usá solo datos ficticios.':'Usá datos ficticios. Podés cambiar de perfil sin perder el pedido. Al apagar el servidor se borra toda la práctica.'}</p>
-   <div class="stack small">${Object.entries(demos).map(([key,name])=>`<button data-as="${key}" class="btn secondary">${name} ${icon('arrow',17)}</button>`).join('')}</div>${state.trial?documentosDemo():''}`)
+   <div class="stack small">${disponibles.map(([key,name])=>`<button data-as="${key}" class="btn secondary">${name} ${icon('arrow',17)}</button>`).join('')}</div>${state.trial&&!tipoApp?documentosDemo():''}`)
 }
 function login(kind='login',join=false){
   if(state.trial)return renderDemo()
@@ -298,7 +303,13 @@ function ctx(tab,jobs){return {state,tab,jobs,esc,api,date,money,status,go,refre
 async function refresh(quiet=false){
   const version=++rev
   try{
-    const nextState=await api('/api/state')
+    let nextState=await api('/api/state')
+    // Solo el ensayo admite perfiles ficticios. Reabrir una app conserva su
+    // sesión independiente y nunca cambia el perfil de la portada ni de la otra.
+    if(tipoApp&&nextState.trial&&!nextState.user&&version===rev){
+      await api('/api/demo',{as:tipoApp==='cliente'?'driver':'provider'})
+      nextState=await api('/api/state')
+    }
     if(version!==rev) return
     if(state?.user?.id&&nextState.user?.id!==state.user.id){
       ubicacion?.destroy();ubicacion=null
@@ -327,7 +338,9 @@ async function refresh(quiet=false){
     lastStatus=data?.job.status
     header(tab)
     ubicacion?.destroy();ubicacion=null
-    main.innerHTML=html
+    const instalar=state.trial&&tipoApp&&tab===defaultTab()
+    main.innerHTML=(instalar?barraInstalacion(tipoApp):'')+html
+    if(instalar)conectarInstalacion(main)
     if(tab==='home'&&role()==='driver')conectarConsultas(c,main)
     if(tab==='consultas'&&role()==='admin')conectarInforme(c,main)
     const form=tab==='request'&&$('#request')
@@ -337,7 +350,7 @@ async function refresh(quiet=false){
     }
     const chat=$('.chat')
     if(chat)chat.scrollTop=chat.scrollHeight
-    if(!quiet) document.title=(main.querySelector('h1')?.textContent||'Asistencia')+' · DaleGo'
+    if(!quiet) document.title=(main.querySelector('h1')?.textContent||'Asistencia')+' · DaleGo'+(tipoApp==='cliente'?' Cliente':tipoApp==='conductor'?' Conductor':'')
   }catch(error){
     if(version!==rev) return
     if(quiet&&![401,403,404].includes(error.status)){toast('No pudimos actualizar. Revisá tu conexión.');return}
@@ -358,6 +371,7 @@ async function guard(action){
   try{await action()}catch(error){toast(error.message)}finally{inFlight=false}
 }
 if(typeof document!=='undefined'){
+  if(tipoApp)iniciarInstalacion(window)
   modal.addEventListener('close',()=>{const t=modal.querySelector('#toast');if(t)document.body.append(t)})
   document.addEventListener('click',event=>{
     const el=event.target.closest('[data-act],[data-as],.skip,a[data-service][data-vehicle-type]')
@@ -427,10 +441,11 @@ if(typeof document!=='undefined'){
           return go('profile')
         }
         case 'account':return dialog(state.user.name,`<p>${names[role()]} · ${esc(state.user.phone)}</p><button class="btn secondary" data-act="logout">Cerrar sesión</button>`)
-        case 'logout':await api('/api/logout',{});modal.close();draft=null;return go('home')
+        case 'logout':await api('/api/logout',{});modal.close();draft=null;return tipoApp?location.assign('/'):go('home')
         case 'login':return login('login',el.dataset.join==='1')
         case 'register':return login('register',el.dataset.join==='1')
-        case 'join':return state.trial?signedIn((await api('/api/demo',{as:'second'})).user):login('register',true)
+        case 'join':if(tipoApp==='cliente')return location.assign('/conductor/')
+          return state.trial?signedIn((await api('/api/demo',{as:'second'})).user):login('register',true)
         case 'zones':return dialog('Zona de asistencia',`<form class="stack" id="zones"><label>Localidad<select name="zone_id" required>${options(activeZone())}</select></label><button class="btn">Elegir localidad</button></form>`)
         case 'gps':return locateRequest($('#request'),draft,state.zones,navigator.geolocation)
         case 'jump-map':
@@ -447,7 +462,10 @@ if(typeof document!=='undefined'){
           draft=null
           modal.close()
           return go('home')
-        case 'help':return dialog('Cómo funciona',state.trial?
+        case 'help':if(tipoApp)return dialog('Cómo funciona',tipoApp==='conductor'?
+          '<p>En Pedidos elegí una solicitud compatible para cotizar. Desde Perfiles podés probar un prestador en moto, una grúa o un móvil de auxilio. Completá Mi ficha para revisar tus servicios y la documentación de ejemplo.</p><p>Los datos de prueba se borran al reiniciar o al cumplir una hora. No hay viajes ni cobros reales.</p>':
+          '<p>Elegí el servicio y el vehículo. Usá datos de ejemplo y revisá la solicitud. Podés recibir propuestas simuladas o probar la app Conductor en el mismo navegador para cotizar.</p><p>Los datos de prueba se borran al reiniciar o al cumplir una hora. No hay viajes ni cobros reales.</p>')
+          return dialog('Cómo funciona',state.trial?
           `<ol class="instructions"><li>Elegí un servicio y marcá Auto o Moto. Tocá Completar con datos de ejemplo.</li><li>Simulá el pedido en Tafí Viejo para comparar precios y demoras.</li><li>Elegí una oferta y usá Perfiles para continuar como prestador o revisar la comisión como Equipo DaleGo.</li></ol><p>La práctica dura como máximo una hora. Las tarifas son ficticias. No hay cobros ni envíos de auxilio.</p>`:
           `<ol class="instructions"><li>Elegí el servicio, indicá si es para un auto o una moto y contanos qué necesitás. Podés usar el GPS o indicar una dirección.</li><li>Compará precios, demoras y calificaciones. En el presupuesto podés ver cómo se traslada el prestador, incluso si llega en moto.</li><li>Al elegir una propuesta compartís los datos de encuentro con el prestador. Pagale directamente por el medio acordado.</li></ol><p>El equipo de DaleGo puede revisar pedidos, conversaciones e incidencias. Usá datos de prueba en la demo. La plataforma no sustituye a emergencias.</p>`)
         case 'send':{
