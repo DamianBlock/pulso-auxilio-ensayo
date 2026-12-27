@@ -1,4 +1,5 @@
 import {createServer} from 'node:http'
+import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto'
 import {once} from 'node:events'
 import {readFile} from 'node:fs/promises'
 import {openDb} from './db.mjs'
@@ -8,10 +9,11 @@ import {management} from './management.mjs'
 import {jobsApi} from './jobs.mjs'
 import {createExample} from './example.mjs'
 import {trialPool,trialQuotes} from './trial.mjs'
+import {consultas,purgarConsultas} from './consultas.mjs'
 
 const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',webmanifest:'application/manifest+json',png:'image/png'}
 const assets=new Set(['index.html','style.css','app.js','detail.js','panels.js','panels.css','auxilio.svg','mark.svg','manifest.webmanifest','sw.js','icons.js','icon-180.png','icon-192.png','icon-512.png',
-  'motivos.js','motivos.css','mapa.js','mapa.css','ubicacion.js','traslado.js','traslado.css','identidad.js','identidad.css','comparar.css'])
+  'motivos.js','motivos.css','mapa.js','mapa.css','ubicacion.js','traslado.js','traslado.css','identidad.js','identidad.css','comparar.css','consultas.js','consultas.css'])
 const accountPaths=['/api/login','/api/register','/api/demo','/api/logout']
 function protect(res,secure){
   res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://photon.komoot.io https://router.project-osrm.org")
@@ -40,6 +42,28 @@ async function parse(req){
   check(b && typeof b==='object' && !Array.isArray(b),'Se esperaba un objeto.')
   return b
 }
+// La visita dura como máximo una hora. Su identificador es distinto del de
+// autenticación y se descarta al iniciar sesión. No se vincula con la cuenta.
+function visitas(secure){
+  const secret=randomBytes(32)
+  const sign=value=>createHmac('sha256',secret).update(value).digest('hex')
+  const attrs='; Path=/; HttpOnly; SameSite=Strict'+(secure?'; Secure':'')
+  const name=secure?'__Host-dgVisita':'dgVisita'
+  const read=req=>req.headers.cookie?.split(';').map(v=>v.trim()).find(v=>v.startsWith(name+'='))?.slice(name.length+1)
+  return {
+    clear(req,res){
+      if(read(req))res.appendHeader('Set-Cookie',name+'='+attrs+'; Max-Age=0')
+    },
+    get(req){
+      const match=/^([a-f0-9]{48})\.(\d{13})\.([a-f0-9]{64})$/.exec(read(req)||'')
+      if(match&&Number(match[2])>Date.now()&&timingSafeEqual(Buffer.from(match[3]),Buffer.from(sign(match[1]+'.'+match[2]))))
+        return {visitor:match[1]}
+      const visitor=randomBytes(24).toString('hex')
+      const value=visitor+'.'+(Date.now()+3600000)
+      return {visitor,cookie:name+'='+value+'.'+sign(value)+attrs}
+    }
+  }
+}
 function limiter(){
   const limits=new Map()
   return (key,cap)=>{
@@ -54,7 +78,16 @@ function limiter(){
     check(++record.count<=cap,'Demasiados intentos. Reintentá en un minuto.',429)
   }
 }
-export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,example=false,listen=true,publicOrigin='',admin,production=false,trial=false}={}){
+// El perfil de administración de la práctica es público. Exigir además
+// una clave aleatoria en cada lectura, sin otorgar privilegios a la sesión.
+function autorizarInforme(method,body,verificador){
+  const valido=method==='POST'&&Object.keys(body).length===1&&typeof body.clave==='string'
+    &&body.clave.length>=32&&body.clave.length<=128&&typeof verificador==='string'
+    &&/^[0-9a-f]{64}$/.test(verificador)
+    &&timingSafeEqual(createHash('sha256').update(body.clave).digest(),Buffer.from(verificador,'hex'))
+  check(valido,'Acceso privado. Revisá la clave de administración.',403)
+}
+export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,example=false,listen=true,publicOrigin='',admin,production=false,trial=false,consultasSha256}={}){
   check(!example || demo,'El ejemplo solo está disponible en la demo.')
   if(trial)check(demo&&example&&!production&&!url&&!admin&&(!filename||filename===':memory:')&&publicOrigin.startsWith('https://'),
     'El ensayo web requiere HTTPS y ejemplos aislados, sin base persistente ni administrador externo.')
@@ -72,8 +105,16 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
     }
   }catch(error){await base.close();throw error}
   const pool=trial?trialPool():null
-  async function dispose(){await pool?.close();await base.close()}
+  let cleanup
+  if(!trial){
+    const purge=()=>base.transaction(tx=>purgarConsultas(tx))
+    try{await purge()}catch(error){await base.close();throw error}
+    cleanup=setInterval(()=>purge().catch(()=>console.error('No se pudo depurar el registro de consultas.')),86400000)
+    cleanup.unref()
+  }
+  async function dispose(){clearInterval(cleanup);await pool?.close();await base.close()}
   const limit=limiter(),secure=publicOrigin.startsWith('https://')
+  const sessions=visitas(secure)
   let origin=publicOrigin||'http://'+host+':'+(port||4310)
   const server=createServer({requestTimeout:20000,headersTimeout:10000},async (req,res)=>{
     protect(res,secure)
@@ -108,9 +149,30 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
       if(trial&&path==='/api/state'&&method==='GET')limit('state'+req.socket.remoteAddress,300)
       scope=trial?await pool.acquire(req,res,path):local
       const {db,actors,examples}=scope
-      if(method==='POST'&&accountPaths.includes(path))return send(res,await auth({db,path,body,actors,secure,req,res}))
+      if(method==='POST'&&accountPaths.includes(path)){
+        const response=await auth({db,path,body,actors,secure,req,res})
+        if(!trial)sessions.clear(req,res)
+        return send(res,response)
+      }
+      let visitCookie
       const dispatch=async tx=>{
         const user=await currentUser(tx,req)
+        if(path==='/api/consultas'||path==='/api/admin/consultas'){
+          if(demo&&path==='/api/admin/consultas'){
+            check(user,'Ingresá para continuar.',401)
+            check(user.role==='admin','Solo para administración.',403)
+            limit('informe:'+user.id,12)
+            autorizarInforme(method,body,consultasSha256)
+            return consultas({db:tx,user,path,method:'GET',body:{},trial})
+          }
+          const guest=!user&&path==='/api/consultas'&&method==='POST'
+          const visit=guest?(trial?{visitor:scope.visitor}:sessions.get(req)):null
+          if(visit||user)limit('precios:'+(user?.id||visit.visitor),45)
+          const result=await consultas({db:tx,user,method,path,body,trial,visitor:visit?.visitor})
+          check(result!==undefined,'Ruta inexistente.',404)
+          visitCookie=visit?.cookie
+          return result
+        }
         if(path==='/api/state'&&method==='GET'){
           const view=await state(tx,user,demo)
           if(trial)view.trial=true
@@ -129,7 +191,9 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
         check(result!==undefined,'Ruta inexistente.',404)
         return result
       }
-      send(res,await (method==='POST'?db.transaction(dispatch):dispatch(db)))
+      const response=await (method==='POST'?db.transaction(dispatch):dispatch(db))
+      if(visitCookie)res.setHeader('Set-Cookie',visitCookie)
+      send(res,response)
     }catch(err){
       const status=Number.isInteger(err.status)&&err.status>=400&&err.status<500?err.status:500
       if(status===500) console.error('Error interno',err.code||err.name,err.stack?.split('\n')[1])
@@ -152,7 +216,7 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
 if(import.meta.main){
   const e=process.env, demo=process.argv.includes('--demo')
   const app=await start({demo,example:process.argv.includes('--example'),host:e.HOST||'127.0.0.1',port:Number(e.PORT||4310),url:demo?'':e.DATABASE_URL,
-    publicOrigin:e.PUBLIC_ORIGIN,production:e.NODE_ENV==='production',admin:{phone:e.ADMIN_PHONE,password:e.ADMIN_PASSWORD}})
+    publicOrigin:e.PUBLIC_ORIGIN,production:e.NODE_ENV==='production',consultasSha256:e.DALEGO_CONSULTAS_SHA256,admin:{phone:e.ADMIN_PHONE,password:e.ADMIN_PASSWORD}})
   console.log('DaleGo | '+(demo?'Práctica local en memoria':'Modo persistente')+' | '+app.origin)
   for(const signal of ['SIGTERM','SIGINT']) process.once(signal,async()=>{await app.close();process.exit(0)})
 }

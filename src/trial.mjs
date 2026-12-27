@@ -4,6 +4,7 @@ import {bootstrap} from './auth.mjs'
 import {createExample} from './example.mjs'
 import {check} from './util.mjs'
 import {jobsApi,towMeters} from './jobs.mjs'
+import {totals} from './money.mjs'
 
 // Importes ficticios en centavos para practicar desde un solo teléfono.
 // Las cotizaciones manuales siguen disponibles si se desmarca la simulación.
@@ -21,31 +22,42 @@ const examplesByService={
   wash:[850000,200000,0,'Lavado con insumos incluidos'],
   accessories:[1500000,0,0,'Instalación del accesorio aportado por el cliente']
 }
-export async function trialQuotes(db,actors,id,service){
+// La orientación pública y los presupuestos del ensayo usan los mismos datos
+// ficticios. Los costos comerciales de prestadores reales no intervienen.
+function exampleOffers(service,meters,hasRoute=false){
   const [labor,materials,parts,description]=examplesByService[service]
-  const path='/api/jobs/'+id+'/quotes'
   const towing=service==='tow'
-  const job=towing?await db.get('SELECT service,lat,lon,destination_lat,destination_lon,route_m FROM jobs WHERE id=?',id):null
-  const meters=towing?towMeters(job):null
   // Ejemplos exclusivamente para el ensayo. El traslado incluye la salida
   // y una parte por metro del recorrido. La carga se muestra en mano de obra.
   const options=towing?[['provider',500000,32,200000],['crane',600000,15,260000]]
                       :[['provider',500000,32],['second',600000,15]]
-  for(const [as,base,eta_min,perKm] of options){
-    const user=actors.get(as)
-    if(!user)continue
+  return options.map(([as,base,eta_min,perKm])=>{
     const travel=towing?Number(BigInt(base)+(BigInt(meters)*BigInt(perKm)+500n)/1000n):base
     let note='Presupuesto simulado · '+description
     if(towing){
       const money=value=>'$'+(BigInt(value)/100n).toLocaleString('es-AR')
       const km=(meters/1000).toLocaleString('es-AR',{maximumFractionDigits:3})
       note+=' · Salida '+money(base)+' + '+money(perKm)+'/km por '+km+' km'+
-        (job.route_m==null?' en línea recta':' de ruta estimada')+'. Sin adicionales.'
+        (hasRoute?' de ruta estimada':' en línea recta')+'. Sin adicionales.'
     }
+    return {as,body:{travel,labor,materials,parts,other:0,extra:0,eta_min,note}}
+  })
+}
+
+export function exampleRange(service,km){
+  const meters=service==='tow'?Number(BigInt(km)*1000n):null
+  const prices=exampleOffers(service,meters).map(({body})=>totals(body).total)
+  return {low:Math.min(...prices),high:Math.max(...prices)}
+}
+
+export async function trialQuotes(db,actors,id,service){
+  const path='/api/jobs/'+id+'/quotes'
+  const job=service==='tow'?await db.get('SELECT service,lat,lon,destination_lat,destination_lon,route_m FROM jobs WHERE id=?',id):null
+  for(const {as,body} of exampleOffers(service,job?towMeters(job):null,job?.route_m!=null)){
+    const user=actors.get(as)
+    if(!user)continue
     try{
-      await jobsApi({db,user,path,method:'POST',body:{
-        travel,labor,materials,parts,other:0,extra:0,eta_min,note
-      }})
+      await jobsApi({db,user,path,method:'POST',body})
     }catch(error){
       // La misma autorización que al cotizar manualmente decide si el
       // prestador está habilitado para la zona, el canal y el vehículo.
@@ -64,7 +76,7 @@ async function createTrial(){
   try{
     const actors=await bootstrap(db,true)
     const examples=await createExample(db,actors)
-    return {db,actors,examples}
+    return {db,actors,examples,visitor:randomBytes(24).toString('hex')}
   }catch(error){
     await db.close()
     throw error

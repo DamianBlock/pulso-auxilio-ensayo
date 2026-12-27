@@ -11,7 +11,8 @@ export function cloudConfig(env){
   if(!Number.isInteger(port)||port<1||port>65535||!publicOrigin?.startsWith('https://')||new URL(publicOrigin).origin!==publicOrigin){
     throw Error('Configurá el puerto y el origen HTTPS de la demo.')
   }
-  return {host:'0.0.0.0',port,publicOrigin,trial:true,demo:true,example:true,filename:':memory:',url:''}
+  return {host:'0.0.0.0',port,publicOrigin,trial:true,demo:true,example:true,filename:':memory:',url:'',
+    consultasSha256:env.DALEGO_CONSULTAS_SHA256}
 }
 if(import.meta.main){
   const app=await start(cloudConfig(process.env))
