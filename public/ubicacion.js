@@ -48,7 +48,7 @@ export function chooseZone(form,draft){
   form.querySelector('#geoStatus').textContent='La búsqueda usa el centro de la localidad como referencia.'
 }
 
-export function conectarUbicacion(form,draft,zones,{mapFactory=montarMapa,reverse=reverseStreet}={}){
+export function conectarUbicacion(form,draft,zones,{mapFactory=montarMapa,reverse=reverseStreet,onOrigin=()=>{}}={}){
   const picker=form.elements.zone_id, address=form.elements.address
   const status=form.querySelector('#geoStatus'),button=form.querySelector('[data-act="gps"]')
   const find=form.querySelector('[data-calle]'),hint=form.querySelector('[data-direccion]')
@@ -88,6 +88,7 @@ export function conectarUbicacion(form,draft,zones,{mapFactory=montarMapa,revers
     if(pointLabel)pointLabel.textContent=''
     selected=null
     if(zone())map?.centrar(zone(),14)
+    onOrigin(null)
   }
   async function lookup(point){
     if(!address||manual())return
@@ -118,6 +119,7 @@ export function conectarUbicacion(form,draft,zones,{mapFactory=montarMapa,revers
       if(pointLabel)pointLabel.textContent=''
       if(hint)hint.textContent=''
       status.textContent='Estás fuera de cobertura. Marcá el vehículo en una zona habilitada o elegí otra localidad.'
+      onOrigin(null)
       return false
     }
     const moved=!selected||distanceM(selected,p)>35
@@ -132,6 +134,7 @@ export function conectarUbicacion(form,draft,zones,{mapFactory=montarMapa,revers
     }else if(!manual()&&address?.value.startsWith('Punto de encuentro · ')){
       addressValue('Punto de encuentro · '+pointText(p))
     }
+    onOrigin(p,gps)
     return true
   }
   function locate(source){
@@ -193,7 +196,14 @@ export function conectarUbicacion(form,draft,zones,{mapFactory=montarMapa,revers
     map?.destruir()
     controls.delete(form)
   }
-  const ctl={reset,locate,pause,destroy,example(value){addressValue(value)}}
+  const ctl={reset,locate,pause,destroy,example(value){addressValue(value)},marcar(point,text){
+    pause()
+    if(!setPoint(point))return false
+    if(text)addressValue(text)
+    map?.centrar(point,15)
+    status.textContent='Origen marcado. Verificá el punto de encuentro.'
+    return true
+  }}
   controls.set(form,ctl)
   const container=form.querySelector('[data-mapa]')
   if(form.addEventListener&&container){

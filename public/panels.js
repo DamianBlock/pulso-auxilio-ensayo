@@ -1,4 +1,5 @@
 // Paneles privados. La autorización y todos los importes definitivos los verifica la API.
+import {activarDocumentos,estadoDocumentos,leerDocumentos,revisarFotos,solicitudDocumentos} from './identidad.js'
 const icons = {
   pin: 'M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 1 1 14 0M14 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
@@ -89,6 +90,7 @@ export function estimate(ctx, q, personal) {
 }
 let current
 const quoteHelp = {
+  tow:'Separá el acercamiento del remolque. Aclará los kilómetros incluidos y si hay adicionales.',
   maintenance:'Separá la mano de obra de los materiales y repuestos. Aclará qué incluye el service.',
   locksmith:'Aclarale al cliente qué incluye el trabajo y si cotizás una llave nueva.',
   fuel:'Cargá el combustible en Materiales. Detallá el tipo y la cantidad en litros.',
@@ -124,6 +126,7 @@ function jobRow(ctx,j) {
       <p>${esc(j.vehicle)} · ${esc(j.description)}</p>
       <small class="pa-line">${icon('pin')}${esc(j.zone_name)}
         ${j.distance_km != null ? ' · '+(j.distance_km < 1 ? 'Menos de 1 km' : esc(j.distance_km)+' km aprox.') : ''}
+        ${j.service==='tow'&&j.tow_km!=null?' · Remolque ≈ '+esc(j.tow_km)+' km':''}
         ${icon('clock')}${esc(ctx.date(j.created_at))}</small>
     </div>${link('job/'+j.id, pendingOffer ? 'Cotizar' : 'Ver pedido', pendingOffer ? 'pa-primary':'pa-ghost')}</article>`
 }
@@ -134,6 +137,7 @@ function providerJobs(ctx) {
   const history = ctx.jobs.filter(j => ['completed','cancelled'].includes(j.status))
   let availability = ''
   if (!p) availability = box('Completá tu ficha',`<p>Podés ir en moto a hacer service de autos o motos. Indicá cómo te trasladás, qué vehículos atendés y tu zona. DaleGo revisará tu ficha antes de habilitar los pedidos.</p>`, link('profile','Crear ficha','pa-primary'))
+  else if (p.documentation&&!p.documentation.valid) availability = box('Actualizá tu documentación', estadoDocumentos(p), link('profile','Ver ficha'))
   else if (!p.approved) availability = box('Ficha sin habilitar', '<p>Tu ficha necesita la aprobación de DaleGo para recibir pedidos.</p>', link('profile','Ver ficha'))
   else if (!ctx.state.zones.some(z=>z.id===p.zone_id)) availability = box('Zona inactiva','<p>Elegí una localidad con cobertura para volver a recibir pedidos.</p>',link('profile','Cambiar zona'))
   else availability = `<section class="pa-box pa-dark pa-flex"><div class="pa-stack"><h2>${p.available ? 'Estás disponible' : 'Pedidos en pausa'}</h2>
@@ -143,7 +147,7 @@ function providerJobs(ctx) {
       ${action('availability',p.available ? 'Pausar pedidos':'Activar pedidos','power',p.available?'pa-ghost':'pa-primary')}</section>`
   return heading('Mis pedidos','Elegí los trabajos que podés atender.',refresh()) + availability +
     (active.length ? box('En curso',active.map(j => jobRow(ctx,j)).join('')) : '') +
-    (p?.approved && p.available && ctx.state.zones.some(z=>z.id===p.zone_id) ? box('Pedidos cercanos',open.map(j => jobRow(ctx,j)).join('') ||
+    (p?.approved && p.documentation?.valid!==false && p.available && ctx.state.zones.some(z=>z.id===p.zone_id) ? box('Pedidos cercanos',open.map(j => jobRow(ctx,j)).join('') ||
       empty('Sin pedidos nuevos','Cuando haya un pedido en tu radio y especialidad aparecerá acá.')) : '') +
     (history.length ? box('Historial',history.map(j => jobRow(ctx,j)).join('')) : '')
 }
@@ -164,6 +168,7 @@ function profile(ctx) {
         <div class="pa-stack">${select('¿Cómo llegás al lugar?','transport',options,p?.transport)}
           <small>Por ejemplo, podés llegar en moto para hacerle el service a un auto.</small></div>
       </div>
+      ${solicitudDocumentos(p,ctx.state.trial)}
       <fieldset><legend>Servicios que ofrecés</legend>
         <small>Elegí al menos uno. Podés combinar servicios de distintos grupos.</small>
         ${serviceGroups(services).map(({id,label,keys})=>`<fieldset class="pa-service-group">
@@ -184,7 +189,8 @@ function profile(ctx) {
       ${area('Presentación y herramientas disponibles','bio',0,400,p?.bio)}
       ${check('Quiero recibir pedidos cuando mi ficha esté habilitada','available',p?.available)}
       ${submit('Guardar ficha')}`)
-  return heading('Mi ficha','Vos definís tu zona, tu horario y tus servicios.',p ? tag(p.approved ? 'Habilitada' : 'Sin habilitar',p.approved ? 'pa-ok' : 'pa-notice') : '') +
+  const enabled=p?.approved&&p.documentation?.valid!==false
+  return heading('Mi ficha','Vos definís tu zona, tu horario y tus servicios.',p ? tag(enabled ? 'Habilitada' : 'Sin habilitar',enabled ? 'pa-ok' : 'pa-notice') : '') +
     box('Cobertura y disponibilidad',save)
 }
 
@@ -239,7 +245,7 @@ function auditDetail(ctx,event) {
 }
 function overview(ctx,data) {
   const m = data.metrics
-  const pending = data.providers.filter(p => !p.approved)
+  const pending = data.providers.filter(p => !p.approved||p.documentation?.valid===false)
   const open = data.incidents.filter(i => !i.resolution)
   const unverified = data.exemptions.filter(x => !x.approved)
   const queue = (tab,title,count) => `<div class="pa-row pa-flex">
@@ -261,13 +267,18 @@ function overview(ctx,data) {
 function approval(kind,x) {
   const label = kind === 'approve' ? (x.approved ? 'Suspender ficha':'Habilitar ficha') : (x.approved ? 'Revocar':'Acreditar')
   const context = x.name ?? x.driver_name+' con '+x.provider_name
-  return form(kind, `<input type="hidden" name="approved" value="${x.approved?0:1}">${submit(label,x.approved ? 'pa-warn':'pa-primary',context)}`,x.id)
+  const review=kind==='approve'&&!x.approved
+  if(review&&x.documentation?.valid===false)return tag('Documentación pendiente','pa-notice')
+  const verify=review&&x.documentation?.valid&&!x.documentation.example
+    ? '<label class="pa-check"><input type="checkbox" name="documents_reviewed" required>Cotejé los originales del DNI, licencia, cédula, patente y seguro.</label>':''
+  return form(kind, `<input type="hidden" name="approved" value="${x.approved?0:1}">${verify}${submit(label,x.approved ? 'pa-warn':'pa-primary',context)}`,x.id)
 }
 function providers(ctx,data) {
   const rows = [...data.providers].sort((a,b)=>a.approved-b.approved).map(p => `<article class="pa-row pa-stack">
     <div class="pa-flex"><div class="pa-line"><h3>${esc(p.name)}</h3>
-      ${tag(p.approved ? (p.available ? 'Disponible' : 'En pausa') : 'Sin habilitar',p.approved ? 'pa-ok':'pa-notice')}</div>
+      ${tag(p.approved&&p.documentation?.valid!==false ? (p.available ? 'Disponible' : 'En pausa') : 'Sin habilitar',p.approved&&p.documentation?.valid!==false ? 'pa-ok':'pa-notice')}</div>
       ${approval('approve',p)}</div>
+    ${estadoDocumentos(p)}
     <p>${esc(p.phone)} · ${esc(zoneName(ctx,p.zone_id))} · ${esc(p.radius_km)} km · ${esc(p.schedule)}</p>
     ${profileSummary(ctx,p)}
     <p>${esc(p.services.map(key => ctx.state.services[key] ?? key).join(' · '))}</p>
@@ -406,7 +417,7 @@ export function command(ctx,kind,id,data) {
       if (transport==='moto' && services.includes('tow')) throw Error('No podés ofrecer grúa y remolque si llegás en moto.')
       const z = ctx.state.zones.find(zone=>zone.id===get('zone_id'))
       if (!z) throw Error('Elegí una localidad habilitada.')
-      return ['/api/profile',{zone_id:z.id,services,vehicle_types,transport,radius_km:num('radius_km'),schedule:get('schedule'),
+      return ['/api/profile',{...leerDocumentos(data,ctx.state.trial),zone_id:z.id,services,vehicle_types,transport,radius_km:num('radius_km'),schedule:get('schedule'),
         available:flag('available'),bio:get('bio'),lat:get('lat') ? num('lat') : z.lat,lon:get('lon') ? num('lon') : z.lon},'Ficha guardada.']
     }
     case 'availability': {
@@ -419,7 +430,7 @@ export function command(ctx,kind,id,data) {
     case 'approve':
     case 'exemption':
       if (!num('approved') && !confirm(kind==='approve' ? 'El prestador perderá acceso a los pedidos en curso y anteriores. ¿Suspendés la ficha?' : '¿Revocás la acreditación de este cliente?')) return
-      return ['/api/admin/'+kind,{id,approved:num('approved')},kind==='approve' ? 'Ficha actualizada.' : 'Acreditación actualizada.']
+      return ['/api/admin/'+kind,{id,approved:num('approved'),...(kind==='approve'&&data.has('documents_reviewed')?{documents_reviewed:true}:{})},kind==='approve' ? 'Ficha actualizada.' : 'Acreditación actualizada.']
     case 'resolve':
       return ['/api/admin/resolve',{id,resolution:get('resolution')},'Incidencia resuelta.']
     case 'payment': {
@@ -533,9 +544,12 @@ if (typeof document !== 'undefined') {
   document.addEventListener('click',onClick)
   document.addEventListener('input',onInput)
   document.addEventListener('change',event=>{
+    if (event.target.matches('input[data-id-preview]')) revisarFotos(event.target)
+    if (event.target.matches('form[data-pa-form="profile"] input[name="renovar_documentos"]')) activarDocumentos(event.target.form,event.target.checked)
     if (event.target.matches('form[data-pa-form="profile"] select[name="zone_id"]')) assignPoint(event.target.form,null)
     if (event.target.matches('form[data-pa-form="profile"] select[name="transport"]')) {
       const {form,value}=event.target
+      if (current?.state.profile&&current.state.profile.transport!==value) activarDocumentos(form,true)
       const tow=form.querySelector('input[name="services"][value="tow"]')
       if (!tow) return
       tow.disabled=value==='moto'

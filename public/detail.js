@@ -10,16 +10,61 @@ export function vehicleLabel(state,job){
   return type&&job.vehicle_type!=='unspecified'?type+' · '+job.vehicle:job.vehicle
 }
 
+const ordenarPor={precio:'Precio',llegada:'Llegada',reputacion:'Reputación'}
+const leyendas={
+  precio:'Primero, el menor precio total.',
+  llegada:'Primero, la menor demora hasta el vehículo.',
+  reputacion:'Primero, la mejor calificación. En caso de empate, más opiniones.'
+}
+const puntaje=q=>q.review_count>0&&q.rating!=null?Number(Number(q.rating).toFixed(1)):0
+const porPrecio=(a,b)=>a.total-b.total||a.eta_min-b.eta_min
+const porLlegada=(a,b)=>a.eta_min-b.eta_min||porPrecio(a,b)
+const porReputacion=(a,b)=>puntaje(b)-puntaje(a)||b.review_count-a.review_count||porPrecio(a,b)
+const criterios={precio:porPrecio,llegada:porLlegada,reputacion:porReputacion}
+const km=n=>n<0.1?'menos de 0,1 km':n.toLocaleString('es-AR',{maximumFractionDigits:1})+' km'
+let preferencia
+
+// Las posiciones son locales a estas ofertas. Al reordenar se mueven las fichas
+// ya dibujadas, conservando el medio de pago y el detalle de cada presupuesto.
+export function ordenarPropuestas(el){
+  const grupo=el.closest('[data-comparar]')
+  const criterio=el.dataset.orden
+  if(!grupo||!Object.hasOwn(ordenarPor,criterio))return
+  const lista=grupo.querySelector('[data-ofertas]')
+  const fichas=[...lista.children].sort((a,b)=>Number(a.dataset[criterio])-Number(b.dataset[criterio]))
+  lista.append(...fichas)
+  for(const btn of grupo.querySelectorAll('[data-orden]')){
+    btn.setAttribute('aria-pressed',String(btn===el))
+  }
+  grupo.querySelector('[data-leyenda]').textContent=leyendas[criterio]
+  preferencia={pedido:grupo.dataset.comparar,criterio}
+}
+
+export function confirmarPropuesta(form,payment,demo){
+  const ficha=form.closest('.offer')
+  const nombre=ficha.querySelector('h3').textContent
+  const total=ficha.querySelector('.price').textContent
+  const metodo=payment==='cash'?'en efectivo':'por transferencia'
+  const texto=demo?'¿Simular la contratación de':'¿Confirmás la contratación de'
+  const aviso=demo?'No habrá cobros ni envíos de auxilio.':'Se compartirán tu contacto y los puntos del pedido con el prestador elegido.'
+  return texto+' '+nombre+' por '+total+' '+metodo+'?\n\n'+aviso+' Podés cancelar hasta que el prestador inicie el viaje.'
+}
+
 export function cancelJob(el,dialog,modal,esc){
   const {id,role,stage}=el.dataset
+  if(role!=='admin'&&!(role==='driver'&&['open','accepted'].includes(stage)))return
+  const alcance=stage==='open'?'Se cierra la búsqueda y se descartan las propuestas.':
+    stage==='accepted'?'Se cancela la asistencia antes de la salida. El chat pasa a solo lectura.':
+    'La asistencia ya comenzó. Se cerrará el chat y quedará constancia de la cancelación.'
   const options=role==='admin'
     ? ['Lo pidió el conductor','Lo pidió el prestador','Pedido duplicado','Problema de seguridad']
     : ['Ya lo resolví','Me equivoqué de servicio','Conseguí otra ayuda',
+       el.dataset.servicio==='tow'?'Necesito cambiar el recorrido':'Me equivoqué de ubicación',
        stage==='open'?'No recibí una propuesta conveniente':'La demora es muy larga']
   dialog('Cancelar pedido',`<form class="stack small" data-op="status" data-id="${esc(id)}" data-confirm-cancel>
     <input type="hidden" name="status" value="cancelled">
     <input type="hidden" name="expected_status" value="${esc(stage)}">
-    <p>${stage==='open'?'Se cerrará la búsqueda de propuestas.':'Se cancelará el servicio y se cerrará el chat.'} No se generará comisión.</p>
+    <p>${alcance} <strong>La app no cobra por cancelar.</strong> No se generará comisión.</p>
     <div class="stack small" role="group" aria-label="Motivos frecuentes">
       ${options.map(reason=>`<button type="button" class="btn secondary" data-reason aria-pressed="false">${esc(reason)}</button>`).join('')}
     </div>
@@ -55,11 +100,55 @@ export function detail(ctx,data){
   const payments=[state.settings.cash_enabled?'<option value="cash">Efectivo</option>':'',state.settings.transfer_enabled?'<option value="transfer">Transferencia</option>':''].join('')
   const post=(route,fields,action,cls='')=>`<form class="stack small ${cls}" data-op="${route}" data-id="${j.id}">${fields}<button class="btn">${action}</button></form>`
   const block=(title,body,extra='')=>`<section class="card stack ${extra}"><h2>${title}</h2>${body}</section>`
-  const list=quotes.filter(q=>!c||q.id===c.quote_id).sort((a,b)=>a.total-b.total||a.eta_min-b.eta_min)
+  const list=quotes.filter(q=>!c||q.id===c.quote_id)
   const available=list.filter(q=>q.can_accept!==0)
   const compare=driver&&open&&available.length>1
-  const fastest=compare?available.reduce((m,q)=>Math.min(m,q.eta_min),Infinity):null
-  const differentTimes=compare&&available.some(q=>q.eta_min!==fastest)
+  const order=compare&&preferencia?.pedido===j.id?preferencia.criterio:'precio'
+  const sortedBy=criterio=>(a,b)=>Number(a.can_accept===0)-Number(b.can_accept===0)||criterios[criterio](a,b)
+  const ranking={}
+  if(compare)for(const key of Object.keys(criterios)){
+    ranking[key]=new Map([...list].sort(sortedBy(key)).map((q,i)=>[q,i]))
+  }
+  list.sort(sortedBy(order))
+  const best=(items,value,choose)=>{
+    if(!compare||items.length<2)return null
+    const result=items.map(value).reduce((a,b)=>choose(a,b))
+    return items.some(q=>value(q)!==result)?result:null
+  }
+  const lowest=best(available,q=>q.total,Math.min)
+  const fastest=best(available,q=>q.eta_min,Math.min)
+  const highest=best(available.filter(q=>puntaje(q)>0),puntaje,Math.max)
+  function difference(){
+    const cheapest=available.reduce((a,b)=>porPrecio(a,b)<=0?a:b)
+    const quickest=available.reduce((a,b)=>porLlegada(a,b)<=0?a:b)
+    const minutes=cheapest.eta_min-quickest.eta_min
+    const extra=quickest.total-cheapest.total
+    if(minutes<=0||extra<=0)return ''
+    return `<p class="comparar-diferencia">La opción más rápida llegaría <strong>${minutes} min antes</strong> por <strong>${money(extra)} más</strong> que la más económica.</p>`
+  }
+  const sortTools=compare?`<div class="comparar-orden">${difference()}
+      <div role="group" aria-label="Ordenar propuestas por">
+        ${Object.entries(ordenarPor).map(([key,label])=>`<button type="button" data-act="ordenar-propuestas" data-orden="${key}" aria-pressed="${key===order}" aria-controls="presupuestos">${label}</button>`).join('')}
+      </div>
+      <small data-leyenda role="status">${leyendas[order]}</small>
+    </div>`:''
+  const towing=j.service==='tow'
+  const hasDistance=towing&&Number.isFinite(j.tow_km)
+  const routeDistance=hasDistance?`<span class="inline comparar-km">${icon('tow',19)} Remolque · ${km(j.tow_km)} ${j.tow_estimated?'en línea recta':'por ruta'} aprox.</span>`:''
+  const visiblePoint=!provider||(!open&&!cancelled&&j.provider_id===id)
+  function point(title,address,lat,lon){
+    if(!visiblePoint||!address)return ''
+    return `<div><dt>${title}</dt><dd>${e(address)}</dd>
+      ${Number.isFinite(lat)&&Number.isFinite(lon)?`<dd><small>${lat.toFixed(5)}, ${lon.toFixed(5)}</small></dd>`:''}</div>`
+  }
+  const points=point(towing?'Origen':'Punto de encuentro',j.address,j.lat,j.lon)+
+    (towing?point('Destino',j.destination_address,j.destination_lat,j.destination_lon):'')
+  const location=`<div class="comparar-ubicacion">
+    <span class="inline">${icon('pin',18)} ${e(j.zone_name)}${provider&&Number.isFinite(j.distance_km)?' · Acercamiento aprox. '+(open&&j.distance_km===0?'menos de 1 km':km(j.distance_km)):''}</span>
+    ${points?`<dl class="comparar-puntos">${points}</dl>`:''}
+    ${routeDistance}
+    ${towing&&provider&&open?'<small>Verás las direcciones cuando te contraten.</small>':''}
+  </div>`
   function practice(){
     const bike=state.example_moto_job_id===j.id
     if(!state.demo||(!bike&&state.example_job_id!==j.id))return ''
@@ -78,28 +167,50 @@ export function detail(ctx,data){
   function proposal(q){
     const transport=state.transports?.[q.transport]
     const unavailable=driver&&open&&q.can_accept===0
+    const canChoose=driver&&open&&!unavailable
     const arrival=transport&&q.transport!=='unspecified'?
       (done||cancelled||unavailable?'Movilidad declarada · '+transport:'Llega en '+transport.toLocaleLowerCase('es-AR')):''
     const wins=[]
-    if(!unavailable&&compare&&q.total===available[0].total&&q.total!==available.at(-1).total)wins.push('Menor precio')
-    if(!unavailable&&differentTimes&&q.eta_min===fastest)wins.push('Menor demora estimada')
-    const reputation=q.review_count?Number(q.rating).toLocaleString('es-AR',{maximumFractionDigits:1})+' · '+q.review_count+(q.review_count===1?' opinión':' opiniones'):'Sin calificaciones'
-    return `<article class="offer stack">
-      ${wins.length?`<span class="badge">${wins.join(' · ')}</span>`:''}
-      <div class="flex"><div><h3>${e(q.provider_name)}</h3>
-      <small class="inline">${icon('star',15)} ${reputation}</small></div><strong class="price">${money(q.total)}</strong></div>
-      <span class="inline">${icon('clock',17)} ${open?'Llegada estimada en':'Demora presupuestada ·'} ${q.eta_min} min</span>
-      ${arrival?`<span class="inline">${icon(['moto','tow','car'].includes(q.transport)?q.transport:'pin',19)} ${e(arrival)}</span>`:''}
-      <dl class="amounts">${Object.entries(concepts).filter(([k])=>q[k]>0||['labor','travel'].includes(k)).map(([k,v])=>`<div><dt>${v}</dt><dd>${money(q[k])}</dd></div>`).join('')}</dl>
-      ${q.note?`<p class="prose">${e(q.note)}</p>`:''}
-      ${unavailable?'<p class="notice">Esta propuesta ya no está disponible. Podés esperar otra oferta o hacer un pedido nuevo.</p>':
-        driver&&open?post('accept',`<input type="hidden" name="quote_id" value="${q.id}"><label>${state.trial?'Medio de pago simulado':'Pago directo al prestador'}<select name="payment" required>${payments}</select></label>`,(state.trial?'Simular por ':'Elegir por ')+money(q.total)):''}
+    if(canChoose&&q.total===lowest)wins.push('Menor precio')
+    if(canChoose&&q.eta_min===fastest)wins.push('Menor demora estimada')
+    if(canChoose&&puntaje(q)===highest)wins.push('Mejor calificación')
+    const reputation=puntaje(q)?puntaje(q).toLocaleString('es-AR',{minimumFractionDigits:1})+' de 5 · '+e(q.review_count)+
+      (q.review_count===1?' opinión':' opiniones')+(q.demo_rating?' de ejemplo':''):'Sin calificaciones'
+    const ranks=compare?Object.keys(criterios).map(key=>'data-'+key+'="'+ranking[key].get(q)+'"').join(' '):''
+    const breakdown=`<dl class="amounts">
+      ${Object.entries(concepts).filter(([k])=>q[k]>0||['labor','travel'].includes(k)).map(([k,v])=>
+        `<div><dt>${v}</dt><dd>${money(q[k])}</dd></div>`).join('')}
+      <div class="comparar-total"><dt>Total</dt><dd>${money(q.total)}</dd></div></dl>
+      ${q.note?`<p class="prose">${e(q.note)}</p>`:''}`
+    const choose=payments?post('accept',`<input type="hidden" name="quote_id" value="${e(q.id)}">
+      <label>${state.trial?'Medio de pago simulado':'Pago directo al prestador'}
+        <select name="payment" required>${payments}</select></label>
+      <small>${state.trial?'La simulación no realiza cobros ni envía una grúa o un técnico.':
+        'Solo el prestador que elijas recibirá tu teléfono y '+(towing?'las dos direcciones.':'la ubicación.')}</small>`,
+      (state.trial?'Simular por ':'Elegir por ')+money(q.total)):'<p class="notice">No hay medios de pago habilitados.</p>'
+    return `<article class="offer stack comparar-ficha${unavailable?' comparar-inactiva':''}" ${ranks}>
+      ${wins.length?`<div class="comparar-ventajas">${wins.map(w=>`<span class="badge">${w}</span>`).join('')}</div>`:''}
+      <div class="flex comparar-nombre"><h3>${e(q.provider_name)}</h3><strong class="price">${money(q.total)}</strong></div>
+      <small class="inline comparar-estrellas">${icon('star',16)} ${reputation}</small>
+      <div class="comparar-datos">
+        <span class="inline">${icon('clock',17)} ${open?'Llegada estimada en':'Demora presupuestada ·'} ${e(q.eta_min)} min</span>
+        ${!provider&&Number.isFinite(q.distance_km)&&!cancelled&&!done?`<span class="inline">${icon('pin',17)} Acercamiento aprox. ${km(q.distance_km)}</span>`:''}
+        ${arrival?`<span class="inline">${icon(['moto','tow','car'].includes(q.transport)?q.transport:'pin',18)} ${e(arrival)}</span>`:''}
+      </div>
+      ${canChoose?`<details class="comparar-revisar" name="propuesta">
+        <summary aria-label="Revisar y elegir a ${e(q.provider_name)}">Revisar y elegir ${icon('chevron',19)}</summary>
+        <div class="stack small">${breakdown}${choose}</div>
+      </details>`:breakdown}
+      ${unavailable?'<p class="notice">Esta propuesta ya no está disponible. Podés esperar otra oferta o hacer un pedido nuevo.</p>':''}
     </article>`
   }
   const progress=`<ol class="steps">${events.map(x=>`<li><strong>${labels[x.status]}</strong><small>${date(x.created_at)}</small>${x.cancel_reason?`<p>Motivo · ${e(x.cancel_reason)}</p>`:''}</li>`).join('')}</ol>`
-  const cancel=canCancel?`<div class="stack destructive"><button class="btn" type="button" data-act="cancel-job" data-id="${e(j.id)}" data-role="${role}" data-stage="${j.status}">Cancelar pedido</button></div>`:
-    !done&&!cancelled&&!open?'<small>Si necesitás cancelar, usá Informar un problema para pedir la revisión de administración.</small>':''
-  const move=provider&&next[j.status]?post('status',`<input type="hidden" name="status" value="${next[j.status][0]}">`,next[j.status][1]):''
+  const cancel=canCancel?`<div class="comparar-cancelar">
+    <button type="button" data-act="cancel-job" data-id="${e(j.id)}" data-role="${role}" data-stage="${j.status}" data-servicio="${e(j.service)}">Cancelar pedido</button>
+    <small>${admin?'No genera comisión.':'Sin cargo hasta que el prestador inicie el viaje.'}</small></div>`:
+    !done&&!cancelled&&!open?`<small>${j.status!=='accepted'?'El viaje ya comenzó. ':''}Para solicitar la cancelación, usá «Informar un problema» en Incidencias. Si administración cancela el pedido, la app no cobra comisión.</small>`:''
+  const etapas={accepted:'Ir al punto de origen',en_route:'Confirmar llegada al vehículo',arrived:'Iniciar remolque',working:'Confirmar entrega y finalizar'}
+  const move=provider&&next[j.status]?post('status',`<input type="hidden" name="status" value="${next[j.status][0]}">`,towing?etapas[j.status]:next[j.status][1]):''
   const reason={personal:'Exenta por canal personal',promotion:'Exenta por promoción',disabled:'Comisión suspendida'}
   const terms=!c?'':cancelled?'<div class="notice">Pedido cancelado. No se generó comisión.</div>':
     `<div class="notice">${state.trial?'Pago simulado':'Pago directo'} · ${c.payment==='cash'?'Efectivo':'Transferencia'}${!driver?
@@ -119,13 +230,14 @@ export function detail(ctx,data){
     <div class="flex"><h1>${e(state.services[j.service])}</h1>${status(j.status)}</div>
     <div class="columns">
     <div class="stack">
-    ${block(e(vehicleLabel(state,j)),`<p class="prose">${e(j.description)}</p><div class="inline">${icon('pin',18)} ${e(j.zone_name)}${j.address?' · '+e(j.address):''}${j.distance_km!=null?' · aprox. '+e(j.distance_km)+' km':''}</div>
-    ${j.lat!=null?`<small>Ubicación de referencia · ${j.lat.toFixed(5)}, ${j.lon.toFixed(5)}</small>`:''}
+    ${block(e(vehicleLabel(state,j)),`<p class="prose">${e(j.description)}</p>${location}
     ${j.personal_provider_id?'<span class="badge">Canal propio acreditado</span>':''}
-    ${move}${cancel}`)}
+    ${move}${cancel}`,'comparar-pedido')}
     ${provider&&open&&!quotes.length?quoteForm(ctx,j):''}
     ${list.length?block(c?'Presupuesto elegido':provider?'Tu presupuesto':'Propuestas recibidas · '+list.length,
-      terms+list.map(proposal).join('')):open&&!provider?block('Esperando propuestas',`<p>El pedido está abierto. La asistencia se confirma cuando elegís un presupuesto.</p>
+      `${terms}<div data-comparar="${e(j.id)}">${sortTools}
+        <div class="stack small" data-ofertas id="presupuestos">${list.map(proposal).join('')}</div>
+      </div>`,'comparar-listado'):open&&!provider?block('Esperando propuestas',`<p>El pedido está abierto. La asistencia se confirma cuando elegís un presupuesto.</p>
       ${state.demo?'<button class="btn secondary" data-act="demo">Cambiar a prestador para cotizar</button>':''}`):''}
     ${rating}${contact}
     </div>

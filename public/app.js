@@ -1,6 +1,8 @@
 import {icon,serviceBike} from './icons.js'
-import {detail,labels,vehicleLabel,cancelJob} from './detail.js'
+import {detail,labels,vehicleLabel,cancelJob,ordenarPropuestas,confirmarPropuesta} from './detail.js'
 import {motivosHTML,conectarMotivos,refrescarMotivos} from './motivos.js'
+import {campoDni,documentosDemo} from './identidad.js'
+import {trasladoHTML,conectarTraslado,distanciaTraslado,validarTraslado} from './traslado.js'
 import {mapaHTML} from './mapa.js'
 import {conectarUbicacion,chooseZone,locateRequest,pointText} from './ubicacion.js'
 export {chooseZone,locateRequest}
@@ -13,7 +15,7 @@ const tabs={
   admin:{overview:'Resumen',providers:'Prestadores',ledger:'Comisiones',rules:'Reglas',zones:'Cobertura',incidents:'Incidencias'}
 }
 const names={driver:'Conductor',provider:'Prestador',admin:'Administración'}
-const demos={driver:'Inés · Conductora',provider:'Auxilio del Cerro · Prestador',second:'Taller Norte · Prestador',admin:'Equipo DaleGo · Administración'}
+const demos={driver:'Inés · Conductora',provider:'Auxilio del Cerro · Prestador',second:'Taller Norte · Prestador',crane:'Grúas del Valle · Prestador',admin:'Equipo DaleGo · Administración'}
 const copy={
   tire:'Pinchadura o cambio de rueda',
   battery:'Problemas de arranque o batería descargada',
@@ -133,6 +135,7 @@ function home(jobs){
     ${current.length?`<div class="stack group"><h2>En curso</h2>${current.map(row).join('')}</div>`:''}
     <section class="group"><div class="flex"><h2>Elegí un servicio</h2><button class="link" data-act="help">¿Cómo funciona?</button></div>
       <div id="catalog">${serviceCatalog(state.services,serviceFilter)}</div></section>
+    ${state.trial?documentosDemo():''}
     <section class="invite flex">
       ${serviceBike}
       <div><h2>¿Hacés auxilio o service a domicilio?</h2><p>También podés ir en moto. Indicá qué vehículos atendés y hasta dónde llegás.</p></div>
@@ -155,8 +158,10 @@ export function requestPayload(draft,zone){
   if(!zone||zone.id!==draft.zone_id)throw Error('Revisá la localidad seleccionada.')
   const payload={...draft,lat:draft.lat??zone.lat,lon:draft.lon??zone.lon}
   delete payload.request_id
+  delete payload.dni
+  if(draft.service==='tow')validarTraslado(draft)
   // La API compara texto recortado y normalizado y acepta el canal abierto sin clave.
-  for(const key of ['vehicle','description','address']){
+  for(const key of ['vehicle','description','address','destination_address']){
     if(typeof payload[key]==='string')payload[key]=payload[key].trim().normalize('NFC')
   }
   if(!payload.personal_provider_id)delete payload.personal_provider_id
@@ -194,7 +199,7 @@ function request(service){
   const z=activeZone()
   if(!draft||draft.service!==service) draft=newRequest(service,z.id)
   const selected=state.zones.find(x=>x.id===draft.zone_id)
-  if(!selected) draft.lat=draft.lon=null
+  if(!selected){draft.lat=draft.lon=null;delete draft.route_m}
   const hints=requestHints(service,draft.vehicle_type)
   return `<div class="stack">
     <div class="flex"><a href="#home" class="back">${icon('left',17)} Cambiar servicio</a>
@@ -214,7 +219,7 @@ function request(service){
       <label>${esc(prompts[service]||'¿Qué necesitás resolver?')}<textarea name="description" rows="3" required minlength="3" maxlength="800" placeholder="${esc(hints.description)}">${esc(draft.description)}</textarea></label>
       <small>Estos datos son visibles para prestadores compatibles. Evitá incluir teléfonos, patentes o direcciones.</small>
       </section>
-      <section class="card stack geo-card" id="ubicacion" aria-labelledby="geoTitle">
+      ${service==='tow'?trasladoHTML(draft,options(selected),esc,icon):`<section class="card stack geo-card" id="ubicacion" aria-labelledby="geoTitle">
       <h2 id="geoTitle">¿Dónde está el vehículo?</h2>
       <button class="btn dark" type="button" data-act="gps" aria-describedby="gpsPrivacy" aria-pressed="false">${icon('gps',19)} <span data-gps-label>Usar GPS en vivo</span></button>
       <small id="gpsPrivacy">El GPS se detiene al revisar o salir. OpenStreetMap muestra las calles. Al usar GPS o buscar una dirección, Photon recibe el punto aproximado para sugerir la calle.</small>
@@ -225,9 +230,10 @@ function request(service){
         <button type="button" class="btn secondary" data-calle>Buscar dirección</button></div>
       <label>Dirección o punto de encuentro<input name="address" value="${esc(draft.address)}" required minlength="3" maxlength="200" placeholder="Calle, altura o una referencia" autocomplete="off"></label>
       <small data-direccion role="status"></small>
-      </section>
+      </section>`}
     </div>
-    <aside class="card stack"><h2>Antes de pedir</h2><p>Recibí propuestas sin compromiso. Vas a poder comparar el importe y la demora antes de elegir.</p>
+    <aside class="card stack"><h2>Antes de pedir</h2><p>Recibí propuestas sin compromiso. Vas a poder comparar el importe, la demora y las calificaciones antes de elegir.</p>
+      ${state.trial||state.needs_dni?campoDni(!!state.trial):''}
       ${state.trial?`<div class="notice stack"><label class="inline"><input type="checkbox" name="simulate" ${draft.simulate===false?'':'checked'}> Recibir presupuestos simulados</label>
       <small>Usá Tafí Viejo para ver propuestas de ejemplo. Podés desmarcar esta opción y cotizar vos desde Perfiles.</small></div>`:
       `<div class="notice">${icon('shield',20)} Solo el prestador que contrates recibirá tu dirección y teléfono. DaleGo accede para gestionar el servicio.</div>`}
@@ -239,7 +245,7 @@ function request(service){
 }
 function renderDemo(){
   dialog('Probar perfiles',`<p>${state.trial?'Cada navegador tiene su propia práctica. Podés cambiar de perfil sin perder el pedido. La práctica se borra al cabo de una hora o al reiniciar el servidor. Usá solo datos ficticios.':'Usá datos ficticios. Podés cambiar de perfil sin perder el pedido. Al apagar el servidor se borra toda la práctica.'}</p>
-   <div class="stack small">${Object.entries(demos).map(([key,name])=>`<button data-as="${key}" class="btn secondary">${name} ${icon('arrow',17)}</button>`).join('')}</div>`)
+   <div class="stack small">${Object.entries(demos).map(([key,name])=>`<button data-as="${key}" class="btn secondary">${name} ${icon('arrow',17)}</button>`).join('')}</div>${state.trial?documentosDemo():''}`)
 }
 function login(kind='login',join=false){
   if(state.trial)return renderDemo()
@@ -248,24 +254,33 @@ function login(kind='login',join=false){
     Comisión vigente ${terms.commission_enabled&&!(Date.parse(terms.promo_until)>Date.now())?String(terms.commission_bps/100).replace('.',',')+' %':'desactivada'}. No se aplica sobre repuestos ni materiales.</p>`:''
   dialog(signup?(join?'Sumate como prestador':'Creá tu cuenta de conductor'):'Ingresá a tu cuenta',
     `<form id="auth" class="stack" data-kind="${kind}">
-    ${provider}${signup?`<input type="hidden" name="role" value="${join?'provider':'driver'}"><label>${join?'Nombre o negocio':'Nombre'}<input name="name" autocomplete="name" minlength="2" maxlength="80" required></label>`:''}
+    ${signup?provider:''}${signup?`<input type="hidden" name="role" value="${join?'provider':'driver'}"><label>${join?'Nombre o negocio':'Nombre'}<input name="name" autocomplete="name" minlength="2" maxlength="80" required></label>`:''}
+    ${signup&&!join?campoDni():''}
     <label>Celular con código de área<input name="phone" type="tel" autocomplete="tel" placeholder="381 555 1234" required maxlength="35"></label>
     <label>Contraseña<input name="password" autocomplete="${signup?'new-password':'current-password'}" type="password" minlength="10" maxlength="128" placeholder="Mínimo 10 caracteres" required></label>
-    ${join&&(terms.registration_cents||terms.monthly_cents)?`<label class="inline"><input type="checkbox" name="terms_at" value="${terms.updated_at}" required>Acepto las tarifas indicadas</label>`:''}
+    ${signup&&join&&(terms.registration_cents||terms.monthly_cents)?`<label class="inline"><input type="checkbox" name="terms_at" value="${terms.updated_at}" required>Acepto las tarifas indicadas</label>`:''}
     <button class="btn">${signup?'Crear cuenta':'Ingresar'}</button></form>
-    <button class="link" data-act="${signup?'login':'register'}">${signup?'Ya tengo cuenta':'Crear cuenta de conductor'}</button>
+    <button class="link" data-act="${signup?'login':'register'}" data-join="${join?'1':'0'}">${signup?'Ya tengo cuenta':join?'Volver al alta de prestador':'Crear cuenta de conductor'}</button>
     ${state.demo?'<button class="btn secondary" data-act="demo">Usar perfiles de práctica</button>':''}`)
 }
 function confirmRequest(){
   if(!draft)return
   if(!state.user) return login('register')
+  if(!state.trial&&state.needs_dni&&!$('#request')?.elements?.dni?.value){
+    $('#request')?.elements?.dni?.focus()
+    return toast('Completá tu DNI antes de revisar el pedido.')
+  }
   const z=state.zones.find(x=>x.id===draft.zone_id)
   if(!z) return toast('Revisá la localidad seleccionada.')
   const direct=state.exemptions.find(x=>x.provider_id===draft.personal_provider_id)
   if(draft.personal_provider_id&&!direct)return toast('Revisá el canal del pedido. La acreditación ya no está disponible.')
   dialog('Revisá tu pedido',`<div class="stack"><h3>${esc(state.services[draft.service])} · ${esc(vehicleLabel(state,draft))}</h3>
-    <p class="prose">${esc(draft.description)}</p><p>${esc(z.name)} · ${esc(draft.address)}</p>
-    <small>${draft.lat!=null?'Punto fijado en '+pointText(draft)+'. El GPS está detenido.':'La búsqueda usará el centro de la localidad. Confirmá que la dirección esté dentro de la zona.'}</small>
+    <p class="prose">${esc(draft.description)}</p>
+    ${draft.service==='tow'?`<div class="tr-review"><p><b>A · Origen</b> · ${esc(z.name)} · ${esc(draft.address)}</p>
+      <p><b>B · Destino</b> · ${esc(draft.destination_address)}</p>
+      <strong>${distanciaTraslado(draft)}</strong>
+      <small>${draft.route_m?'Trayecto orientativo en auto por OSRM.':'Estimación directa. La distancia real por calles puede ser mayor.'} Revisá ambos puntos antes de pedir propuestas.</small></div>`:`<p>${esc(z.name)} · ${esc(draft.address)}</p>
+    <small>${draft.lat!=null?'Punto fijado en '+pointText(draft)+'. El GPS está detenido.':'La búsqueda usará el centro de la localidad. Confirmá que la dirección esté dentro de la zona.'}</small>`}
     <small>${direct?'Pedido dirigido a '+esc(direct.provider_name):'Pedido abierto a prestadores compatibles.'} Se envía una solicitud de presupuesto. Todavía no contrataste un servicio.</small>
     ${state.trial?`<p class="notice">Al simular, el punto y la dirección se guardan en tu práctica hasta una hora. No se contactará a ningún prestador real.</p>`:''}
     <button class="btn" data-act="send">${state.trial?'Simular pedido':'Solicitar presupuestos'}</button><button class="btn secondary" data-act="close">Editar</button></div>`)
@@ -313,7 +328,7 @@ async function refresh(quiet=false){
     const form=tab==='request'&&$('#request')
     if(form&&draft){
       conectarMotivos(form,draft.service)
-      ubicacion=conectarUbicacion(form,draft,state.zones)
+      ubicacion=draft.service==='tow'?conectarTraslado(form,draft,state.zones):conectarUbicacion(form,draft,state.zones)
     }
     const chat=$('.chat')
     if(chat)chat.scrollTop=chat.scrollHeight
@@ -373,7 +388,9 @@ if(typeof document!=='undefined'){
             if(!input.value.trim()||input.value===fields[key])input.value=fields[key]=hints[key]
           }
           exampleFields.set(draft,fields)
-          if(!form.elements.address.value.trim()&&draft.lat==null&&!form.dataset.locating){
+          if(draft.service==='tow'){
+            if(!form.dataset.locating)ubicacion.example()
+          }else if(!form.elements.address.value.trim()&&draft.lat==null&&!form.dataset.locating){
             if(!form.dataset.dirty){
               const zone=state.zones.find(z=>z.name==='Tafí Viejo')
               if(zone)form.elements.zone_id.value=zone.id
@@ -389,10 +406,19 @@ if(typeof document!=='undefined'){
         case 'close':return modal.close()
         case 'refresh':return refresh()
         case 'demo':return renderDemo()
+        case 'ordenar-propuestas':return ordenarPropuestas(el)
+        case 'docs-provider':{
+          if(!state.trial)return
+          if(draft&&!confirm('¿Salir del pedido y pasar a la ficha del prestador? Se descartará tu borrador.'))return
+          await api('/api/demo',{as:'provider'})
+          modal.close()
+          draft=null
+          return go('profile')
+        }
         case 'account':return dialog(state.user.name,`<p>${names[role()]} · ${esc(state.user.phone)}</p><button class="btn secondary" data-act="logout">Cerrar sesión</button>`)
         case 'logout':await api('/api/logout',{});modal.close();draft=null;return go('home')
-        case 'login':return login()
-        case 'register':return login('register')
+        case 'login':return login('login',el.dataset.join==='1')
+        case 'register':return login('register',el.dataset.join==='1')
         case 'join':return state.trial?signedIn((await api('/api/demo',{as:'second'})).user):login('register',true)
         case 'zones':return dialog('Zona de asistencia',`<form class="stack" id="zones"><label>Localidad<select name="zone_id" required>${options(activeZone())}</select></label><button class="btn">Elegir localidad</button></form>`)
         case 'gps':return locateRequest($('#request'),draft,state.zones,navigator.geolocation)
@@ -416,6 +442,7 @@ if(typeof document!=='undefined'){
         case 'send':{
           const zone=state.zones.find(z=>z.id===draft.zone_id)
           const payload=requestPayload(draft,zone)
+          if(!state.trial&&state.needs_dni)payload.dni=$('#request').elements.dni?.value
           const {id}=await api('/api/jobs',payload).catch(error=>{
             if(error.status<500)throw error
             throw Error(payload.request_id?'No pudimos confirmar el envío. Reintentá sin editar el pedido o revisá Mis pedidos.':
@@ -463,7 +490,9 @@ if(typeof document!=='undefined'){
       if(f.id==='request'){
         if(!Object.hasOwn(state.vehicle_types,b.vehicle_type))return toast('Elegí si el servicio es para un auto o una moto.')
         if(f.dataset.locating)return toast('Esperá el resultado del GPS o detenelo para elegir una dirección.')
+        ubicacion?.validar?.()
         ubicacion?.pause()
+        delete b.dni
         delete draft.personal_provider_id
         if(state.trial)b.simulate=b.simulate==='on'
         Object.assign(draft,b);zoneId=b.zone_id
@@ -474,7 +503,7 @@ if(typeof document!=='undefined'){
       if(b.stars)b.stars=Number(b.stars)
       const question=b.status==='completed'?'¿Confirmás que terminaste el servicio? Se registrará la comisión acordada.':
         b.status==='cancelled'&&!f.hasAttribute('data-confirm-cancel')?'¿Confirmás que querés cancelar este pedido?':
-        b.quote_id?(state.demo?'¿Simular la contratación? No se realizará ningún cobro.':'¿Confirmás la contratación por el importe elegido? Se compartirán los datos de contacto.'):''
+        b.quote_id?confirmarPropuesta(f,b.payment,state.demo):''
       if(question&&!confirm(question))return
       try{await api('/api/jobs/'+f.dataset.id+'/'+f.dataset.op,b)}
       catch(error){

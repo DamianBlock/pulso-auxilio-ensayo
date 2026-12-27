@@ -13,12 +13,17 @@ function grados(x,y,z){
   return {lat:Math.atan(Math.sinh(Math.PI*(1-2*y/ancho(z))))*180/Math.PI, lon:x/ancho(z)*360-180}
 }
 
-export function mapaHTML(){
+export function mapaHTML(traslado=false){
   return `<div class="mapa" data-mapa>
     <div class="mapa-panel">
       <div class="mapa-marco">
         <div class="mapa-vista" role="group" tabindex="0" aria-label="Mapa de calles. Tocá para elegir un punto o usá las flechas del teclado para moverlo.">
           <div class="mapa-capa" aria-hidden="true"></div>
+          ${traslado?`<svg class="tr-linea" width="100%" height="100%" aria-hidden="true">
+            <polyline class="tr-base"/><polyline class="tr-tramo"/>
+            <g data-pin="A" visibility="hidden"><circle r="15"/><text y="5">A</text></g>
+            <g data-pin="B" visibility="hidden"><circle r="15"/><text y="5">B</text></g>
+          </svg>`:''}
           <svg class="mapa-pin" width="38" height="48" viewBox="0 0 38 48" aria-hidden="true">
             <path d="M19 46C14 40 2 29 2 19a17 17 0 1 1 34 0c0 10-12 21-17 27Z" fill="currentColor" stroke="white" stroke-width="2"/>
             <circle cx="19" cy="19" r="7" fill="var(--lime)"/>
@@ -34,13 +39,13 @@ export function mapaHTML(){
         </div>
         <a class="mapa-credito" href="${credito}" target="_blank" rel="noopener">© OpenStreetMap</a>
       </div>
-      <small class="mapa-ayuda">Tocá el punto de encuentro. Ampliá el mapa para arrastrarlo en cualquier dirección.</small>
+      <small class="mapa-ayuda">${traslado?'Tocá para marcar el punto elegido.':'Tocá el punto de encuentro.'} Ampliá el mapa para arrastrarlo en cualquier dirección.</small>
       <div class="mapa-aviso">
         <span role="status">Cargando calles…</span>
         <button class="link" type="button" hidden>Reintentar mapa</button>
       </div>
     </div>
-    <dialog class="mapa-grande" aria-label="Elegir punto de encuentro"></dialog>
+    <dialog class="mapa-grande" aria-label="${traslado?'Elegir punto del traslado':'Elegir punto de encuentro'}"></dialog>
   </div>`
 }
 
@@ -56,6 +61,43 @@ export function montarMapa(root,centro,onPoint,onStart){
   const tiles=new Map()
   let z=15, x=0, y=0, gesto=null, cuadro=0
   let visible=typeof IntersectionObserver==='undefined'
+  let recorrido, ajustar=false
+  const minimo=root.querySelector('.tr-linea')?.tagName?.toLowerCase()==='svg'?5:minZoom
+  function trazar(a,b,calle,encuadrar=false){
+    recorrido={a,b,calle}
+    ajustar=!!(encuadrar&&a&&b)
+    mover(x,y)
+  }
+  function dibujarRecorrido(w,h){
+    if(!recorrido)return
+    const {a,b,calle}=recorrido
+    const ruta=a&&b?[a,...(calle||[]),b]:[]
+    if(ajustar&&ruta.length){
+      ajustar=false
+      const xy=ruta.map(p=>pixeles(p,0))
+      const xs=xy.map(p=>p[0]),ys=xy.map(p=>p[1])
+      const l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...ys),u=Math.max(...ys)
+      const escala=Math.min(Math.max(40,w-132)/Math.max(r-l,1e-7),Math.max(40,h-105)/Math.max(u-t,1e-7))
+      z=limitar(Math.floor(Math.log2(escala)),minimo,18)
+      x=(l+r)/2*2**z
+      y=(t+u)/2*2**z
+      acercar.disabled=z===maxZoom
+      alejar.disabled=z===minimo
+    }
+    const proyectar=p=>{
+      const [px,py]=pixeles(p,z)
+      return [Math.round(px-x+w/2),Math.round(py-y+h/2)].join(',')
+    }
+    const puntos=ruta.map(proyectar).join(' ')
+    buscar('.tr-base').setAttribute('points',puntos)
+    buscar('.tr-tramo').setAttribute('points',puntos)
+    buscar('.tr-linea').classList.toggle('tr-recta',!calle)
+    for(const [id,p] of [['A',a],['B',b]]){
+      const pin=buscar('[data-pin="'+id+'"]')
+      pin.setAttribute('visibility',p?'visible':'hidden')
+      if(p)pin.setAttribute('transform','translate('+proyectar(p)+')')
+    }
+  }
 
   function estado(){
     const imagenes=[...tiles.values()]
@@ -87,6 +129,7 @@ export function montarMapa(root,centro,onPoint,onStart){
     cuadro=0
     const w=vista.clientWidth, h=vista.clientHeight
     if(!visible||!w||!h||controlador.signal.aborted)return
+    dibujarRecorrido(w,h)
     const izq=x-w/2, arriba=y-h/2, actuales=new Set()
     // Únicamente las imágenes de la vista, sin pedir niveles de zoom vecinos.
     for(let i=Math.floor(izq/lado);i*lado<izq+w;i++){
@@ -111,9 +154,9 @@ export function montarMapa(root,centro,onPoint,onStart){
   function centrar(punto,zoom=z){
     if(controlador.signal.aborted||!Number.isFinite(punto?.lat)||!Number.isFinite(punto?.lon))return
     gesto=null
-    z=limitar(Math.round(zoom),minZoom,maxZoom)
+    z=limitar(Math.round(zoom),minimo,maxZoom)
     acercar.disabled=z===maxZoom
-    alejar.disabled=z===minZoom
+    alejar.disabled=z===minimo
     mover(...pixeles(punto,z))
   }
   function cambiarZoom(paso){centrar(grados(x,y,z),z+paso)}
@@ -172,9 +215,11 @@ export function montarMapa(root,centro,onPoint,onStart){
   })
   const indicaciones=ayuda.textContent
   function tamano(grande){
+    ajustar=!!(recorrido?.a&&recorrido?.b)
     ampliar.querySelector('span').textContent=grande?'Volver':'Ampliar'
     ampliar.setAttribute('aria-label',grande?'Volver al pedido':'Ampliar mapa')
-    ayuda.textContent=grande?'Tocá o arrastrá el mapa para ubicar el marcador y volvé al pedido.':indicaciones
+    const pista=recorrido?'Tocá para marcar '+(root.dataset.punto==='B'?'el destino B.':'el origen A.'):indicaciones
+    ayuda.textContent=grande?pista+' Al terminar, volvé al pedido.':pista
     mover(x,y)
   }
   escuchar(ampliar,'click',()=>{
@@ -197,7 +242,7 @@ export function montarMapa(root,centro,onPoint,onStart){
   })
   obs?.observe(vista)
   centrar(centro)
-  return {centrar,destruir(){
+  return {centrar,trazar,destruir(){
     controlador.abort()
     tam?.disconnect()
     obs?.disconnect()
