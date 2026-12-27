@@ -120,6 +120,71 @@ test('solo GET de estado inicia la práctica. El perfil ficticio requiere su pro
   await b.request('/api/admin',undefined,401)
 })
 
+test('la portada de la demo ofrece dos instalaciones con ámbitos, nombres e íconos propios',async t=>{
+  const crear=await web(t), b=crear()
+  assert.doesNotMatch(await b.api('/'),/rel="manifest"/)
+  assert.doesNotMatch(await b.api('/index.html'),/rel="manifest"/)
+  const iconos=new Set()
+  for(const tipo of ['cliente','conductor']){
+    const inicio='/'+tipo+'/'
+    assert.equal((await b.request('/'+tipo,undefined,308)).headers.get('location'),inicio)
+    const pagina=await b.api(inicio)
+    assert.ok(pagina.includes('rel="manifest" href="'+inicio+'manifest.webmanifest"'))
+    assert.ok(pagina.includes('rel="apple-touch-icon" href="/'+tipo+'-192.png"'))
+    const res=await b.request(inicio+'manifest.webmanifest')
+    assert.match(res.headers.get('content-type'),/^application\/manifest\+json/)
+    const manifiesto=JSON.parse(res.body)
+    assert.equal(manifiesto.id,inicio)
+    assert.equal(manifiesto.scope,inicio)
+    assert.equal(manifiesto.start_url,inicio)
+    assert.ok(manifiesto.name.toLowerCase().endsWith(' '+tipo))
+    assert.equal(manifiesto.display,'standalone')
+    for(const lado of [192,512]){
+      const icono=manifiesto.icons.find(i=>i.sizes===lado+'x'+lado&&i.purpose==='any')
+      assert.equal(icono.src,'/'+tipo+'-'+lado+'.png')
+      assert.equal((await b.request(icono.src)).headers.get('content-type'),'image/png')
+      iconos.add(icono.src)
+    }
+  }
+  assert.equal(iconos.size,4)
+  await b.request('/admin/manifest.webmanifest',undefined,404)
+  await b.request('/cliente/api/admin',undefined,404)
+  assert.equal(b.jar.size,0)
+})
+
+test('las dos apps pueden compartir un pedido de prueba sin intercambiar sesiones ni acceder a administración',async t=>{
+  const crear=await web(t), b=crear()
+  const app=tipo=>async(path,data,status=200)=>(await b.request(path,data,status,{'X-DaleGo-App':tipo})).body
+  const cliente=app('cliente'),conductor=app('conductor')
+  const {zones}=await b.api('/api/state')
+  await b.role('admin')
+  await app('admin')('/api/state',undefined,403)
+  for(const canal of [cliente,conductor]){
+    assert.equal((await canal('/api/state')).user,null)
+    await canal('/api/demo',{as:'admin'},403)
+  }
+  await cliente('/api/demo',{as:'provider'},403)
+  await conductor('/api/demo',{as:'driver'},403)
+  await cliente('/api/demo',{as:'driver'})
+  await conductor('/api/demo',{as:'second'})
+  assert.equal((await cliente('/api/state')).user.role,'driver')
+  assert.equal((await conductor('/api/state')).user.role,'provider')
+  assert.equal((await b.api('/api/state')).user.role,'admin')
+  for(const canal of [cliente,conductor]){
+    await canal('/api/admin',undefined,403)
+    await canal('/api/admin/consultas',{clave:randomUUID()},403)
+  }
+  const trabajo=await cliente('/api/jobs',requestBody(zones[0],{vehicle_type:'moto',
+    service:'electrical',vehicle:'Moto de prueba',description:'Revisar luces de prueba'}))
+  const path='/api/jobs/'+trabajo.id
+  await conductor(path+'/quotes',offer)
+  assert.equal((await cliente(path)).quotes.length,1)
+  await conductor('/api/logout',{})
+  assert.equal((await conductor('/api/state')).user,null)
+  assert.equal((await cliente('/api/state')).user.role,'driver')
+  assert.equal((await b.api('/api/state')).user.role,'admin')
+})
+
 test('dos visitantes del mismo origen e IP tienen perfiles, pedidos, cargos y ejemplos independientes',async t=>{
   const browser=await web(t), a=browser(), b=browser()
   const [first,second]=await Promise.all([a.api('/api/state'),b.api('/api/state')])

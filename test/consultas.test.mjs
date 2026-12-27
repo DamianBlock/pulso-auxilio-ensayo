@@ -6,6 +6,7 @@ import {cloudConfig} from '../src/cloud.mjs'
 import {start} from '../src/server.mjs'
 import {consultas,purgarConsultas} from '../src/consultas.mjs'
 import {SERVICES} from '../src/util.mjs'
+import {crearVerificador} from '../src/clave-consultas.mjs'
 
 const events='/api/consultas',panel='/api/admin/consultas'
 const clave=randomUUID(),consultasSha256=createHash('sha256').update(clave).digest('hex')
@@ -115,6 +116,24 @@ test('sin configurar una clave la demo nunca habilita el panel aunque se elija e
   await actor.denied(panel,{clave},[403])
   await actor.denied(panel,{clave:''},[403])
   await actor.denied(panel,undefined,[403])
+})
+
+test('al cambiar el verificador, solo la frase nueva y el perfil administrador abren el informe',async t=>{
+  const nueva='camino árbol '+randomUUID().slice(0,8)
+  const verificador=await crearVerificador(nueva)
+  const {session}=await fixture(t,true,false,{consultasSha256:verificador})
+  const admin=await session('admin'),cliente=await session('driver')
+  await cliente.denied(panel,{clave:nueva},[403])
+  await admin.denied(panel,{clave:verificador},[403])
+  await admin.denied(panel,{clave},[403])
+  await admin.denied(panel,{clave:nueva,rol:'admin'},[403])
+  await admin.denied(panel,{clave:nueva+' '},[403])
+  const ok=await admin.raw(panel,{clave:nueva.normalize('NFD')})
+  assert.equal(ok.status,200)
+  assert.equal(ok.headers.get('cache-control'),'no-store')
+  assert.deepEqual(ok.body.people,[])
+  assert.ok(!JSON.stringify(ok.body).includes(verificador))
+  await admin.denied(panel,undefined,[403])
 })
 
 test('el panel operativo solo lo consulta la cuenta administradora autenticada',async t=>{
