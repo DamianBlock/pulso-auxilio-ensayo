@@ -75,7 +75,7 @@ test('la clave pertenece al conductor autenticado y ningún otro rol puede recup
   const { session } = await fixture(t)
   const driver = await session('driver')
   const other = await session()
-  await other.api('/api/register', { role: 'driver', name: 'Otro conductor',
+  await other.api('/api/register', { role: 'driver', name: 'Otro conductor', dni:'00000002',
     phone: '3815551209', password: 'Ensayo-reintento-24' })
   const zone = (await driver.api('/api/state')).zones[0]
   const body = requestBody(zone, { request_id: randomUUID() })

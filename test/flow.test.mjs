@@ -168,7 +168,7 @@ test('alta con tarifa requiere aceptar la versión vigente. El registro de condu
   assert.equal(current.monthly_cents, 2500)
   await applicant.api('/api/register', { ...identity, terms_at: current.updated_at })
   const driver = await session()
-  await driver.api('/api/register', { ...identity, role: 'driver', phone: '3815551205' })
+  await driver.api('/api/register', { ...identity, role: 'driver', phone: '3815551205', dni:'00000003' })
   assert.equal((await driver.api('/api/state')).user.role, 'driver')
 })
 

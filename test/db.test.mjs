@@ -100,7 +100,7 @@ async function seed(tx) {
   return { job, quote, provider, driver, zone, stamp };
 }
 
-test('SQLite 002 a 003 conserva el contrato y el cargo, sin inventar la movilidad histórica', async t => {
+test('SQLite 002 a 004 conserva el contrato y el cargo, sin inventar la movilidad ni el destino', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'pulso-movilidad-'));
   const filename = join(dir, 'anterior.sqlite');
   let db;
@@ -135,16 +135,19 @@ test('SQLite 002 a 003 conserva el contrato y el cargo, sin inventar la movilida
   const { job, driver, provider, zone, stamp } = data;
   db = await openDb({ filename, url: '' });
   assert.deepEqual((await db.all('SELECT version FROM schema_versions ORDER BY version')).map(r => r.version),
-    ['001','002','003']);
+    ['001','002','003','004']);
   const defaults = {
-    jobs: { vehicle_type: 'unspecified' },
-    providers: { vehicle_types: '["car"]', transport: 'unspecified' },
-    quotes: { transport: 'unspecified' },
+    jobs: { vehicle_type: 'unspecified', destination_address:null, destination_lat:null, destination_lon:null, route_m:null },
+    providers: { vehicle_types: '["car"]', transport: 'unspecified', documentation:null },
+    quotes: { transport: 'unspecified', distance_km:null },
   };
   for (const [table, row] of Object.entries(before)) {
     assert.deepEqual(await db.all('SELECT * FROM ' + table), [{ ...row, ...defaults[table] }], table);
   }
   await assert.rejects(db.run("UPDATE jobs SET vehicle_type='moto' WHERE id=?", job), /inmutable/);
+  await assert.rejects(db.run("UPDATE jobs SET address='Otro origen' WHERE id=?", job), /inmutable/);
+  await assert.rejects(db.run('UPDATE jobs SET destination_lat=-26.9 WHERE id=?', job), /inmutable/);
+  assert.equal((await db.get('SELECT dni_hash FROM users WHERE id=?',driver)).dni_hash,null);
   await assert.rejects(db.run("UPDATE providers SET vehicle_types='[]' WHERE id=?", provider), /CHECK/);
   await assert.rejects(db.run("UPDATE providers SET transport='inválido' WHERE id=?", provider), /CHECK/);
   await db.run(`UPDATE providers SET vehicle_types='["car","moto"]',transport='moto' WHERE id=?`, provider);
@@ -165,6 +168,7 @@ test('SQLite 002 a 003 conserva el contrato y el cargo, sin inventar la movilida
   await quote('moto');
   await assert.rejects(db.run("UPDATE jobs SET vehicle_type='car' WHERE id=?", open), /inmutable/);
   await assert.rejects(db.run("UPDATE quotes SET transport='van' WHERE id=?", offer), /inmutable/);
+  await assert.rejects(db.run('UPDATE quotes SET distance_km=99 WHERE id=?',offer), /inmutable/);
   assert.deepEqual(await db.all('PRAGMA foreign_key_check'), []);
   assert.equal((await db.get('PRAGMA integrity_check')).integrity_check, 'ok');
 });
@@ -214,9 +218,9 @@ test('Integridad del contrato, desglose aceptado, registro económico y auditor�
 });
 
 // Optional local integration. Never obtain a test database from DATABASE_URL.
-if (process.env.PULSO_TEST_DATABASE_URL) {
+if (process.env.DaleGo_TEST_DATABASE_URL) {
   test('PostgreSQL + PostGIS local: migración, consulta espacial y rollback', async t => {
-    const url = new URL(process.env.PULSO_TEST_DATABASE_URL);
+    const url = new URL(process.env.DaleGo_TEST_DATABASE_URL);
     assert.ok(['postgres:', 'postgresql:'].includes(url.protocol) &&
       ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
       /^\/pulso_test_[a-z0-9_]+$/.test(url.pathname) && !url.search,

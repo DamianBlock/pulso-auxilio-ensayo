@@ -1,12 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { start } from '../src/server.mjs'
+import { documentos } from './support/documentos.mjs'
 import { contractJob, createJob, fixture, offer, requestBody } from './support/http.mjs'
 
 function registration(role, localPhone) {
   // Únicamente identidades ficticias en la base desechable de cada prueba.
   return {
     role, name: 'Persona de prueba', phone: localPhone,
+    ...(role==='driver'?{dni:documentos.dni}:{}),
     password: 'Texto-para-pruebas-24',
   }
 }
@@ -154,12 +156,12 @@ test('aprobación, servicio, distancia y disponibilidad limitan la recepción de
     zone_id: zone.id, lat: zone.lat, lon: zone.lon, services: ['tire'],
     radius_km: 1, available: 1, schedule: 'Lunes a sábado de 8 a 18', bio: 'Auxilio en zona norte',
   }
-  await candidate.api('/api/profile', profile)
+  await candidate.api('/api/profile', { ...profile, documents: documentos })
   const job = await createJob(driver)
   const count = async () => (await candidate.api('/api/jobs')).jobs.length
   assert.equal(await count(), 0)
   await candidate.denied(job + '/quotes', offer)
-  await admin.api('/api/admin/approve', { id: user.id, approved: 1 })
+  await admin.api('/api/admin/approve', { id: user.id, approved: 1, documents_reviewed:true })
   assert.equal(await count(), 1)
   for (const patch of [{ available: 0 }, { lat: zone.lat + 0.015 }]) {
     await candidate.api('/api/profile', { ...profile, ...patch })
@@ -168,12 +170,12 @@ test('aprobación, servicio, distancia y disponibilidad limitan la recepción de
   }
   await candidate.api('/api/profile', { ...profile, services: ['battery'] })
   assert.equal((await candidate.api('/api/state')).profile.approved, 0)
-  await admin.api('/api/admin/approve', { id: user.id, approved: 1 })
+  await admin.api('/api/admin/approve', { id: user.id, approved: 1, documents_reviewed:true })
   assert.equal(await count(), 0)
   await candidate.denied(job + '/quotes', offer)
   await candidate.api('/api/profile', profile)
   assert.equal(await count(), 0)
-  await admin.api('/api/admin/approve', { id: user.id, approved: 1 })
+  await admin.api('/api/admin/approve', { id: user.id, approved: 1, documents_reviewed:true })
   assert.equal(await count(), 1)
   const { id } = await candidate.api(job + '/quotes', offer)
   await admin.api('/api/admin/approve', { id: user.id, approved: 0 })

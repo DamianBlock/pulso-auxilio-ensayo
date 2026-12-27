@@ -1,13 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { documentos } from './support/documentos.mjs'
 import { fixture, requestBody, offer, createJob, contractJob } from './support/http.mjs'
 import { newRequest, requestPayload, requestHints } from '../public/app.js'
 import { detail, vehicleLabel } from '../public/detail.js'
 
 const moto = { service:'maintenance', vehicle_type:'moto', vehicle:'Honda Wave 110', description:'Cambio de aceite y filtro' }
 const car = { service:'maintenance', vehicle_type:'car', vehicle:'Fiat Palio 2014', description:'Cambio de aceite y filtros' }
-const approve = (admin,provider) => admin.api('/api/admin/approve',{id:provider.user.id,approved:1})
+const approve = (admin,provider) => admin.api('/api/admin/approve',{id:provider.user.id,approved:1,documents_reviewed:true})
 async function complete(provider,path) {
   for (const status of ['en_route','arrived','working','completed']) await provider.api(path+'/status',{status})
 }
@@ -39,7 +40,8 @@ test('el vehículo atendido filtra lista, detalle, cotización y canal personal 
   const d=await session('driver'), p=await session('second'), a=await session('admin')
   const {profile,zones}=await p.api('/api/state')
   assert.equal(profile.transport,'moto')
-  const bike=await createJob(d,moto), auto=await createJob(d,car), tow=await createJob(d,{...moto,service:'tow'})
+  const bike=await createJob(d,moto), auto=await createJob(d,car), tow=await createJob(d,{...moto,service:'tow',
+    destination_address:'Taller ficticio',destination_lat:zones[0].lat-0.02,destination_lon:zones[0].lon})
   const paths=async client=>(await client.api('/api/jobs')).jobs.map(j=>'/api/jobs/'+j.id).sort()
   assert.deepEqual(await paths(p),[bike,auto].sort())
   const summary=(await p.api(bike)).job
@@ -87,13 +89,13 @@ test('validación de ficha, compatibilidad anterior y pausa sin perder la modali
   assert.deepEqual(paused.vehicle_types,vehicle_types)
   await fresh.api('/api/register',{role:'provider',name:'Prestador de prueba',phone:'381 555-1249',password:'Texto-para-pruebas-24'})
   for(const patch of [{},{transport},{vehicle_types}]) await fresh.denied('/api/profile',{...legacy,...patch},[400])
-  await fresh.api('/api/profile',{...legacy,services:['tire']})
+  await fresh.api('/api/profile',{...legacy,services:['tire'],documents:documentos})
   const old=(await fresh.api('/api/state')).profile
   assert.deepEqual(old.vehicle_types,['car'])
   assert.equal(old.transport,'unspecified')
   await fresh.denied('/api/profile',{...old,vehicle_types:['moto']},[400])
   await fresh.denied('/api/profile',{...old,services:['maintenance']},[400])
-  assert.equal((await fresh.api('/api/profile',{...profile,vehicle_types:['moto']})).approved,0)
+  assert.equal((await fresh.api('/api/profile',{...profile,vehicle_types:['moto'],documents:{...documentos,patente:'Z000ZZZ'}})).approved,0)
 })
 
 test('la movilidad se toma de la ficha, se revalida al aceptar y queda en el presupuesto histórico',async t=>{
@@ -103,7 +105,7 @@ test('la movilidad se toma de la ficha, se revalida al aceptar y queda en el pre
   const path=await createJob(d,car)
   const {id}=await p.api(path+'/quotes',{...offer,transport:'van'})
   assert.equal((await d.api(path)).quotes[0].transport,'moto')
-  assert.equal((await p.api('/api/profile',{...profile,transport:'van'})).approved,0)
+  assert.equal((await p.api('/api/profile',{...profile,transport:'van',documents:documentos})).approved,0)
   await approve(a,p)
   await d.denied(path+'/accept',{quote_id:id,payment:'cash'},[409])
   const expired=await d.api(path)
@@ -117,7 +119,7 @@ test('la movilidad se toma de la ficha, se revalida al aceptar y queda en el pre
   await p.denied('/api/profile',profile,[409])
   await p.denied('/api/profile',{...profile,transport:'van',vehicle_types:['car']},[409])
   await complete(p,current)
-  await p.api('/api/profile',profile)
+  await p.api('/api/profile',{...profile,documents:{...documentos,patente:'Z000ZZZ'}})
   const history=await d.api(current)
   assert.deepEqual(history.contract,c)
   assert.equal(history.quotes[0].transport,'van')

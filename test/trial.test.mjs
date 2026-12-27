@@ -87,7 +87,7 @@ test('solo GET de estado inicia la práctica. El perfil ficticio requiere su pro
   assert.equal(page.headers.get('permissions-policy'),headers.get('permissions-policy'))
   const policy=page.headers.get('content-security-policy')
   assert.match(policy,/img-src 'self' data: https:\/\/tile\.openstreetmap\.org;/)
-  assert.match(policy,/connect-src 'self' https:\/\/photon\.komoot\.io$/)
+  assert.match(policy,/connect-src 'self' https:\/\/photon\.komoot\.io https:\/\/router\.project-osrm\.org$/)
   assert.match(headers.get('x-robots-tag'),/noindex/)
   assert.equal(headers.get('cache-control'),'no-store')
   assert.equal(cookies.length,1)
@@ -163,12 +163,23 @@ test('la simulación cotiza las doce categorías para auto y moto una sola vez y
   for(const [service,description] of Object.entries(services)){
     for(const [vehicle_type,vehicle] of [['car','Fiat Palio'],['moto','Honda Wave 110']]){
       const data=requestBody(zones[0],{service,description,vehicle_type,vehicle,simulate:true,request_id:randomUUID()})
+      if(service==='tow')Object.assign(data,{destination_address:'Taller de ejemplo',destination_lat:zones[0].lat-0.02,
+        destination_lon:zones[0].lon,route_m:3000})
       const first=await b.api('/api/jobs',data)
       const path='/api/jobs/'+first.id
       const {quotes,job}=await b.api(path)
       assert.equal(job.vehicle_type,vehicle_type)
-      const expected=service==='tow'?['van']:['moto','van']
+      const expected=service==='tow'?['tow','van']:['moto','van']
       assert.deepEqual(quotes.map(q=>q.transport).sort(),expected,service)
+      if(service==='tow'){
+        assert.equal(job.tow_km,3)
+        assert.equal(job.tow_estimated,false)
+        const sorted=[...quotes].sort((a,b)=>a.total-b.total)
+        assert.deepEqual(sorted.map(q=>q.total),[3500000,3780000])
+        assert.ok(sorted[0].eta_min>sorted[1].eta_min)
+        assert.ok(sorted.every(q=>q.demo_rating&&q.rating>0&&q.review_count>0&&q.distance_km>0))
+        assert.notEqual(sorted[0].rating,sorted[1].rating)
+      }
       for(const q of quotes){
         assert.match(q.note,/simulado/i)
         assert.equal(q.can_accept,1)
@@ -264,4 +275,24 @@ test('al vencer la práctica, se protege la operación en curso y se descartan l
   assert.notEqual(fresh.examples.moto,first.examples.moto)
   await assert.rejects(acquire('GET','/api/jobs',old),{status:401})
   fresh.release()
+})
+
+test('el ensayo permite presentar documentos ficticios y rechaza identificadores personales',async t=>{
+  const b=(await web(t))()
+  const {zones}=await b.api('/api/state')
+  await b.role('driver')
+  await b.request('/api/jobs',requestBody(zones[0],{dni:'00000001'}),400)
+  await b.role('provider')
+  const {profile}=await b.api('/api/state')
+  assert.equal(profile.documentation.example,true)
+  await b.request('/api/profile',{...profile,dni:'00000001'},400)
+  await b.request('/api/profile',{...profile,documents:{example:true,dni:'00000001'}},400)
+  await b.request('/api/profile',{...profile,documents:{dni:'00000001'}},400)
+  const updated=await b.api('/api/profile',{...profile,documents:{example:true}})
+  assert.equal(updated.approved,0)
+  await b.role('admin')
+  await b.api('/api/admin/approve',{id:profile.id,approved:1})
+  const review=(await b.api('/api/admin')).providers.find(p=>p.id===profile.id)
+  assert.equal(review.approved,1)
+  assert.equal(review.documentation.example,true)
 })

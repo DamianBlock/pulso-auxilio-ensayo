@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
+import {documentos} from './support/documentos.mjs'
 import {fixture, requestBody, offer, createJob, contractJob} from './support/http.mjs'
 
 const added={
@@ -21,7 +22,8 @@ test('el catálogo conserva los anteriores y exige tipo para cada categoría nue
   const zone=zones[0]
   for(const service of original){
     assert.ok(services[service])
-    const path=await createJob(driver,{service})
+    const route=service==='tow'?{destination_address:'Taller ficticio',destination_lat:zone.lat+.012,destination_lon:zone.lon}:{}
+    const path=await createJob(driver,{service,...route})
     assert.equal((await driver.api(path)).job.vehicle_type,'unspecified')
   }
   assert.ok(services.maintenance)
@@ -51,8 +53,8 @@ test('las fichas anteriores deben informar la movilidad y pasar por una nueva ap
     await provider.denied(profile,{...fields,services:[service],vehicle_types:['moto']},[400])
     await provider.denied(profile,{...fields,services:[service],transport:'moto'},[400])
   }
-  await provider.api(profile,{...fields,services:['battery']})
-  const approve=()=>admin.api('/api/admin/approve',{id:user.id,approved:1})
+  await provider.api(profile,{...fields,services:['battery'],documents:documentos})
+  const approve=()=>admin.api('/api/admin/approve',{id:user.id,approved:1,documents_reviewed:true})
   await approve()
   const old=(await provider.api('/api/state')).profile
   assert.equal(old.transport,'unspecified')
@@ -63,7 +65,7 @@ test('las fichas anteriores deben informar la movilidad y pasar por una nueva ap
   const wash=await createJob(driver,{service:'wash',vehicle_type:'car'})
   await provider.denied(scan,undefined,[404])
   await provider.denied(scan+'/quotes',offer,[404])
-  const update={...old,transport:'moto',services:['scan']}
+  const update={...old,transport:'moto',services:['scan'],documents:{...documentos,patente:'Z000ZZZ'}}
   await provider.denied(profile,{...update,services:['scan','tow']},[400])
   await provider.denied(profile,{...update,services:['scan','inventado']},[400])
   assert.equal((await provider.api(profile,update)).approved,0)
