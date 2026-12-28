@@ -7,6 +7,7 @@ import {inProcess} from './support/http.mjs'
 import {portadaPiloto,inicioCliente,motivoRapido,cabeceraPedido,fotoServicio} from '../public/inicio-piloto.js'
 import {serviceCatalog} from '../public/app.js'
 import {serviceGroups} from '../public/panels.js'
+import {navegacionPiloto,pedidosPiloto,periodoHistorial} from '../public/inicio-piloto.js'
 
 const servicios=Object.keys(SERVICES)
 const imagenes=html=>html.match(/<img\b[^>]*>/g)??[]
@@ -314,6 +315,71 @@ for(const ruta of ['#request/tire/extra','#request/desconocido']){
     assert.deepEqual(posts,['/api/login'])
   })
 }
+
+test('la barra separa perfiles y el menú no revela accesos de Gestión',()=>{
+  const esc=s=>s.replaceAll('<','&lt;')
+  const user={name:'<ejemplo>',role:'driver'}
+  const ctx={tipo:'cliente',tab:'job',state:{pilot:true,user},esc}
+  const barra=navegacionPiloto(ctx)
+  assert.match(barra,/href="#jobs" aria-current="page"/)
+  assert.doesNotMatch(barra,/Ganancias|Mi ficha|<ejemplo>|gestión|admin/i)
+  assert.match(navegacionPiloto(ctx,true),/&lt;ejemplo>[\s\S]*Mi cuenta[\s\S]*Cerrar sesión/)
+  const conductor={...ctx,tipo:'conductor',job:{status:'completed'},state:{pilot:true,user:{...user,role:'provider'}}}
+  assert.match(navegacionPiloto(conductor),/href="#history" aria-current="page"[\s\S]*Ganancias[\s\S]*Mi ficha/)
+  for(const tipo of ['cliente','conductor']){
+    const visita=navegacionPiloto({...ctx,tipo,state:{pilot:true}})
+    assert.match(visita,/Ingresar[\s\S]*Registro/)
+    assert.doesNotMatch(visita,/Pedidos|Historial|Ganancias|Mi ficha|gestión|admin/i)
+  }
+  for(const opc of [{tipo:'gestion'},{tipo:'conductor'},{tipo:''},{state:{pilot:false,user}},
+    {state:{pilot:true,user:{...user,role:'admin'}}},{state:{pilot:true,user,legal:{pending:true}}}]){
+    for(const lat of [false,true])assert.equal(navegacionPiloto({...ctx,...opc},lat),'')
+  }
+})
+
+test('las dos semanas son inclusivas en Tucumán y el rango debe ser válido',()=>{
+  assert.deepEqual(periodoHistorial('history/14',new Date('2027-01-05T02:59:59Z')),{desde:'2026-12-22',hasta:'2027-01-04'})
+  for(const rango of ['2026-02-29/2026-03-01','2026-05-01/2026-04-30','2026-01-01/2026-06-01/extra','a/b']){
+    assert.deepEqual(periodoHistorial('history/fechas/'+rango),{desde:'',hasta:''})
+  }
+})
+
+test('los pedidos en curso y cerrados son disjuntos y se filtran por día de solicitud',()=>{
+  const jobs=['open','assigned','completed','cancelled'].map((status,i)=>({status,
+    created_at:i===2?'2026-12-27T02:59:59Z':'2026-12-27T03:00:00Z'}))
+  const mostrar=(tab,ruta=tab,state={user:{role:'driver'}})=>pedidosPiloto({state,jobs,tab,esc:String},j=>'@'+j.status,ruta)
+  assert.match(mostrar('jobs'),/@open@assigned/)
+  assert.doesNotMatch(mostrar('jobs'),/@completed|@cancelled|filtro-historial/)
+  assert.match(mostrar('history'),/@completed@cancelled/)
+  const rango='history/fechas/2026-12-27/2026-12-27'
+  const vista=mostrar('history',rango,{user:{role:'provider'},profile:{approved:true}})
+  assert.match(vista,/@cancelled/)
+  assert.doesNotMatch(vista,/@completed|@open|@assigned/)
+  const bloqueado=mostrar('history',rango,{user:{role:'provider'},profile:{approved:false}})
+  assert.doesNotMatch(bloqueado,/@/)
+  assert.match(bloqueado,/Ver mi ficha/)
+})
+
+test('desde el menú se puede consultar el historial sin escribir datos en el servidor',async t=>{
+  const {main,location,nodes,click,emit,settle,posts}=await navegadorCliente(t,'#home',true)
+  click('menu-piloto')
+  await settle()
+  assert.ok(nodes['#modal'].open)
+  assert.match(nodes['#modal'].innerHTML,/dg-lateral[\s\S]*Historial/)
+  const target={dataset:{act:'ir-piloto'},hash:'#history',closest:()=>target,matches:()=>false}
+  emit('click',target)
+  await settle()
+  assert.equal(nodes['#modal'].open,false)
+  assert.match(main.innerHTML,/filtro-historial/)
+  const filtrar=(desde,hasta)=>emit('submit',{id:'filtro-historial',hasAttribute:()=>false,valores:{desde,hasta}})
+  filtrar('2026-12-25','2026-12-24')
+  assert.equal(location.hash,'#history')
+  filtrar('2026-12-24','2026-12-25')
+  await settle()
+  assert.equal(location.hash,'#history/fechas/2026-12-24/2026-12-25')
+  assert.match(main.innerHTML,/Ver todas las fechas/)
+  assert.deepEqual(posts,[])
+})
 
 test('desde el inicio se precarga el motivo y solo se enciende y apaga el GPS al tocarlo',async t=>{
   const {main,location,nodes,click,watches,cleared,label,settle}=await navegadorCliente(t)
