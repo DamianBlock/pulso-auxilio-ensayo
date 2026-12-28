@@ -156,3 +156,78 @@
   .dg-portada-pedido img{width:46%}
   .piloto .jump-map,.piloto .back{font-size:.84rem}
 }
+
+/* La navegación se monta solo dentro de Cliente y Conductor. */
+.dg-cabecera{display:flex;align-items:center;gap:12px;padding:9px 0;min-height:64px}
+.dg-cabecera .brand{margin-right:auto;gap:9px}
+.dg-cabecera .brand span{font-size:1.12rem;letter-spacing:-.04em;font-weight:820;line-height:1.04}
+.dg-cabecera .brand small{display:block;margin-top:3px;letter-spacing:.01em;font-size:.76rem;font-weight:600}
+.dg-cabecera .dg-control,.dg-cabecera .avatar{display:grid;place-items:center;min-width:44px;height:44px;border-radius:15px}
+.dg-cabecera .avatar{border-radius:50%;font-size:1rem}
+.dg-control:hover,.dg-control:focus-visible,.dg-lateral a:hover,.dg-lateral button:hover{background:#eef2f5}
+.piloto .dg-pestanas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(100%,790px);margin:auto;
+  gap:0;padding:5px 0;overflow:visible;background:white;white-space:normal}
+.piloto .dg-pestanas :is(a,button){display:flex;align-items:center;justify-content:center;gap:7px;padding:5px 0;
+  color:var(--muted);font-weight:600;min-height:48px;font-size:.95rem;border-radius:14px}
+.dg-pestanas span{width:45px;height:32px;display:grid;place-items:center;border-radius:24px}
+.piloto .dg-pestanas [aria-current=page]{font-weight:760;color:var(--ink)}
+.piloto .dg-pestanas [aria-current=page] span{background:var(--lime)}
+.piloto .dg-pestanas [aria-current=page]::after,.dg-lateral nav a[aria-current]::after{display:none}
+@media(hover:hover){.dg-pestanas :is(a,button):not([aria-current]):hover span{background:#edf2f6;color:var(--ink)}}
+.piloto .dg-pestanas :focus-visible{outline-offset:-4px}
+.piloto #modal:has(.dg-lateral){
+  position:fixed;inset:0 auto 0 0;margin:0;width:min(350px,89vw);height:100dvh;max-height:100dvh;
+  border-radius:0 22px 22px 0;padding:calc(14px + env(safe-area-inset-top)) 18px calc(20px + env(safe-area-inset-bottom));
+  align-content:start;gap:13px;overflow:auto;overscroll-behavior:contain
+}
+body:has(#modal[open] .dg-lateral){overflow:hidden}
+.dg-lateral{display:grid;gap:12px;min-width:0}
+.dg-perfil{display:flex;align-items:center;gap:12px;background:var(--ink);color:white;border-radius:16px;padding:16px}
+.dg-perfil>span{background:var(--lime);color:var(--ink);width:41px;height:41px;display:grid;place-items:center;flex:none;border-radius:50%;font-weight:750}
+.dg-perfil small{display:block;color:#dbe4ee;margin-top:4px}
+.dg-perfil strong{font-size:1.06rem}
+.piloto .dg-lateral nav,.dg-cuenta{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;order:initial;overflow:visible;padding:0;white-space:normal}
+.dg-cuenta{border-top:1px solid var(--line);padding-top:10px}
+.piloto .dg-lateral :is(a,button){display:flex;align-items:center;gap:13px;padding:12px;min-height:47px;
+  font-size:.97rem;font-weight:600;text-align:left;color:var(--ink);border-radius:13px}
+.dg-lateral :is(a,button)>span{display:grid;place-items:center}
+.piloto .dg-lateral a[aria-current]{background:#e8f7cc}
+.piloto .dg-lateral [data-act=logout]{color:#9b3030}
+.dg-lateral>small{padding:4px 12px}
+.dg-fechas{display:grid;gap:13px}
+.dg-fechas form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:end;gap:10px}
+.dg-fechas label{min-width:0;grid-template-columns:minmax(0,1fr)}
+.dg-fechas .link,.dg-listado>.link{justify-self:start;display:flex;align-items:center}
+.dg-sin-pedidos{display:grid;justify-items:center;gap:15px;padding-block:36px;text-align:center}
+.dg-sin-pedidos>svg{width:35px;height:35px;color:var(--muted)}
+.dg-listado .jobrow h3{overflow-wrap:anywhere}
+@media(max-width:800px),(display-mode:standalone){
+  .piloto:has(.dg-pestanas){--pie-app:calc(72px + env(safe-area-inset-bottom));padding-bottom:var(--pie-app)}
+  .piloto:has(.dg-pestanas) :is(input,textarea,select,button,a){scroll-margin-block-end:calc(var(--pie-app) + 12px)}
+  .piloto .dg-cabecera{gap:6px;padding-block:6px}
+  .piloto .dg-pestanas{
+    position:fixed;bottom:0;left:0;right:0;width:100%;z-index:15;border-top:1px solid var(--line);
+    box-shadow:0 -5px 22px #10233c0d;padding:5px max(6px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))
+  }
+  .piloto .dg-pestanas :is(a,button){flex-direction:column;min-height:60px;
+    font-size:clamp(.74rem,3.25vw,.85rem);gap:3px;padding:3px 0;line-height:1.25;text-align:center}
+  .piloto .dg-pestanas span{width:51px;height:31px}
+  .piloto:has(.dg-pestanas)>#toast{bottom:calc(var(--pie-app) + 10px)}
+  .piloto:has(main :is(input,textarea):focus) .dg-pestanas{display:none}
+  .piloto:has(.dg-pestanas) .trial-note{font-size:.77rem}
+}
+@media(max-width:560px){
+  .dg-fechas{padding:14px;gap:7px}
+  .dg-fechas form{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .dg-fechas form .btn{grid-column:1/-1}
+  .dg-fechas input{padding:9px 4px;font:inherit;min-width:0}
+  .dg-fechas .flex{gap:0 8px}
+  .dg-fechas .link{font-size:.84rem}
+  .dg-listado .jobrow{padding:14px;gap:9px}
+  .dg-listado .jobrow>.badge{max-width:110px;white-space:normal;text-align:center}
+  .dg-listado h2{font-size:1.12rem}
+}
+@media(prefers-reduced-motion:no-preference){
+  #modal[open]:has(.dg-lateral){animation:dg-entrar .18s ease-out}
+  @keyframes dg-entrar{from{transform:translateX(-100%)}}
+}

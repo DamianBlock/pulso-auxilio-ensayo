@@ -118,11 +118,110 @@ export function inicioCliente({state,esc},zone,current,rows,catalog,precios){
     </details>
     ${precios}
     <div class="dg-pie"><button type="button" class="link" data-act="help">¿Cómo funciona?</button>
-      <a class="back" href="#history">Mis pedidos ${icon('arrow',16)}</a></div>
+      <a class="back" href="#jobs">Mis pedidos ${icon('arrow',16)}</a></div>
   </div>`
 }
 
 export function cabeceraPedido(service,label){
   const image=fotoServicio(service)
   return image?`<div class="dg-portada-pedido">${image}<h1>${label}</h1></div>`:`<h1>${label}</h1>`
+}
+
+const trazos={
+  menu:'M3 6h18M3 12h18M3 18h18',
+  home:'m3 11 9-8 9 8M5 10v11h5v-7h4v7h5V10',
+  jobs:'M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M9 3h6v4H9zM8 12h8m-8 4h5',
+  history:'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2',
+  account:'M4 7V6a2 2 0 0 1 2-2h12v4M4 6v12a2 2 0 0 0 2 2h15V8H6a2 2 0 0 1-2-2m17 6h-5v4h5',
+  avisos:'M4 17h16l-2-3V9a6 6 0 0 0-12 0v5l-2 3m6 3a2.5 2.5 0 0 0 4 0M12 2v1',
+  help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2.2c-1 .8-2 1.2-2 2.8m0 3v.1',
+  logout:'M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5',
+  register:'M15 12h7m-3.5-3.5v7M2 20a6 6 0 0 1 12 0M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0'
+}
+function dibujo(key){
+  return Object.hasOwn(trazos,key)?`<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${trazos[key]}"/></svg>`:icon(key,23)
+}
+const secciones={
+  cliente:[['home','Inicio'],['jobs','Pedidos'],['history','Historial'],['help','Ayuda']],
+  conductor:[['jobs','Pedidos'],['history','Historial'],['account','Ganancias'],['profile','Mi ficha','user']]
+}
+const invitado=[['home','Inicio'],['login','Ingresar','user'],['register','Registro'],['help','Ayuda']]
+const navegables=['home','jobs','history','account','profile']
+const cerrado=j=>j.status==='cancelled'||j.status==='completed'
+export function seccionPiloto(tab,job){
+  if(tab==='job')return job&&cerrado(job)?'history':'jobs'
+  return tab==='request'?'home':tab
+}
+export function navegacionPiloto({tipo,state,tab,job,esc},lateral=false){
+  if(!state.pilot||!Object.hasOwn(secciones,tipo)||state.legal?.pending)return ''
+  const u=state.user,cliente=tipo==='cliente'
+  if(u&&u.role!==(cliente?'driver':'provider'))return ''
+  const nombre=cliente?'Cliente':'Conductor'
+  const activa=u?seccionPiloto(tab,job):'home'
+  const item=([key,label,glyph])=>{
+    const dentro=`<span>${dibujo(glyph||key)}</span>${label}`
+    return navegables.includes(key)?`<a data-act="ir-piloto" href="#${key}"${activa===key?' aria-current="page"':''}>${dentro}</a>`:
+      `<button type="button" data-act="${key}">${dentro}</button>`
+  }
+  const opciones=u?secciones[tipo]:invitado
+  const accesos=opciones.map(item).join('')
+  if(lateral){
+    const mas=u?[
+      ['cuenta-piloto','Mi cuenta','user'],['avisos','Avisos'],['privacidad','Términos y privacidad','shield'],
+      ...(!cliente?[['help','Ayuda']]:[]),['logout','Cerrar sesión']
+    ]:[]
+    return `<div class="dg-lateral">
+      <div class="dg-perfil"><span>${u?esc(u.name.slice(0,1).toUpperCase()):dibujo('user')}</span>
+        <div><strong>${u?esc(u.name):'DaleGo '+nombre}</strong><small>${u?nombre+' · Piloto':'Acceso al piloto'}</small></div></div>
+      <nav aria-label="Secciones de ${nombre}">${accesos}</nav>
+      ${mas.length?`<div class="dg-cuenta">${mas.map(item).join('')}</div>`:''}
+      <small>Modo de prueba · Sin viajes ni pagos reales.</small></div>`
+  }
+  return `<div class="wrap dg-cabecera">
+    <button class="dg-control" data-act="menu-piloto" aria-label="Abrir menú" aria-haspopup="dialog" aria-controls="modal">${dibujo('menu')}</button>
+    <a class="brand" data-act="ir-piloto" href="#${u&&!cliente?'jobs':'home'}" aria-label="DaleGo Piloto · ${nombre}"><img src="/mark.svg" width="36" height="36" alt=""><span>DaleGo<small>${nombre}</small></span></a>
+    ${u?`<button class="dg-control" data-act="avisos" aria-label="Avisos">${dibujo('avisos')}</button>
+    <button class="avatar" aria-label="Cuenta de ${esc(u.name)}" data-act="account">${esc(u.name.slice(0,1).toUpperCase())}</button>`:
+    '<button class="link" data-act="help">Cómo probar</button>'}
+    </div>
+    <div class="trial-note">${u?'Piloto · Sin viajes ni pagos reales.':'Modo de prueba · Usá datos ficticios. Sin viajes ni pagos reales.'}</div>
+    <nav class="dg-pestanas" aria-label="Accesos de ${nombre}">${accesos}</nav>`
+}
+
+const fechaLocal=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Argentina/Tucuman'})
+const esDia=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s
+export function periodoHistorial(ruta,hoy=new Date()){
+  const [,tipo,desde,hasta,extra]=ruta.split('/')
+  const fin=fechaLocal.format(hoy)
+  if(tipo==='14'&&desde===undefined)return {desde:new Date(Date.parse(fin)-13*86400000).toISOString().slice(0,10),hasta:fin}
+  if(tipo==='fechas'&&extra===undefined&&esDia(desde)&&esDia(hasta)&&desde<=hasta)return {desde,hasta}
+  return {desde:'',hasta:''}
+}
+export function pedidosPiloto({state,jobs,tab,esc},fila,ruta){
+  const historial=tab==='history',prestador=state.user?.role==='provider'
+  if(prestador&&!state.profile?.approved)return `<section class="card stack"><h1>Historial</h1>
+    <p>Para consultar tus trabajos necesitás tener la ficha habilitada.</p>
+    <div><a class="btn" href="#profile">Ver mi ficha</a></div></section>`
+  const {desde,hasta}=periodoHistorial(ruta)
+  const lista=jobs.filter(j=>cerrado(j)===historial)
+  const visibles=historial&&desde?lista.filter(j=>{
+    const dia=fechaLocal.format(new Date(j.created_at))
+    return dia>=desde&&dia<=hasta
+  }):lista
+  const filtro=historial?`<section class="card dg-fechas" aria-label="Fecha del pedido">
+    <div class="flex"><strong>Fecha del pedido</strong><a href="#history/14" class="link">Últimas 2 semanas</a></div>
+    <form id="filtro-historial"><label>Desde<input name="desde" type="date" required value="${esc(desde)}"></label>
+    <label>Hasta<input name="hasta" type="date" required value="${esc(hasta)}"></label>
+    <button class="btn dark" type="submit">Filtrar</button></form>
+    ${desde?'<a class="link" href="#history">Ver todas las fechas</a>':''}</section>`:''
+  const vacio=historial?(desde?'No hay pedidos cerrados en esas fechas.':'Acá vas a ver tus pedidos finalizados y cancelados.'):'Todavía no tenés pedidos en curso.'
+  return `<div class="stack dg-listado">
+    <div class="flex"><h1>${historial?'Historial':'Mis pedidos'}</h1>
+      <button class="btn secondary" data-act="refresh">${icon('refresh',17)} Actualizar</button></div>
+    ${filtro}
+    ${visibles.length?`<h2>${historial?'Finalizados y cancelados':'En curso'} · ${visibles.length}</h2>${visibles.map(fila).join('')}`:
+      `<section class="card dg-sin-pedidos">${dibujo(historial?'history':'jobs')}<p>${vacio}</p>
+        <a class="btn" href="#${prestador?'jobs':'home'}">${prestador?'Ver pedidos':'Pedir auxilio'}</a></section>`}
+    ${!historial?'<a href="#history" class="link">Ver historial de pedidos</a>':''}
+  </div>`
 }

@@ -207,8 +207,10 @@ function pilotBoard(ctx,availability,canReceive,active,open,history) {
   </section>` : availability
   return `<div class="pa-dashboard-title"><h1>Mis pedidos</h1>${refresh()}</div>` +
     tiles('En curso',active) + status + queue +
-    link('account','Ver ingresos y comisiones','pa-ghost pa-income-link') +
-    (history.length ? box('Historial',history.map(j => jobRow(ctx,j)).join('')) : '')
+    `<div class="pa-grid">
+      ${link('account','Ganancias y comisiones','pa-ghost pa-income-link')}
+      ${link('history',p?.approved ? 'Historial · '+history.length : 'Historial')}
+    </div>`
 }
 function providerJobs(ctx) {
   const {profile:p} = ctx.state
@@ -333,6 +335,11 @@ function earnings(ctx,ledger) {
     El total incluye repuestos y materiales. Solo descontamos la comisión, sin verificar cobros ni otros gastos.</small>`
 }
 function account(ctx,data) {
+  const title = ctx.state.pilot
+    ? heading('Ganancias y comisiones','Las ganancias son simuladas. Te mostramos cuánto queda después de la comisión. No pagues ni cobres dinero real.',refresh())
+    : heading('Cuenta corriente','Los pagos de los conductores se acuerdan directamente con vos.',refresh())
+  if (ctx.state.pilot && (!Array.isArray(data?.ledger) || !Array.isArray(data.exemptions) || !Number.isSafeInteger(data.balance)))
+    return title + empty('No pudimos cargar tu cuenta','Tocá Actualizar para volver a intentarlo.')
   const terms = data.subscription ? box('Condiciones de tu alta',`
     <p>Te registraste el ${esc(ctx.date(data.subscription.created_at))} con estas condiciones.</p>
     <p>${esc(describeTerms(ctx,data.subscription.terms))}</p>
@@ -342,7 +349,7 @@ function account(ctx,data) {
     ${area('Referencia que acredite el origen del contacto','evidence',3,1000)}
     <small>Usá referencias verificables. Evitá incluir datos bancarios o documentación sensible.</small>
     ${submit('Solicitar acreditación')}`)
-  return heading(ctx.state.pilot?'Ingresos y comisiones':'Cuenta corriente',ctx.state.pilot?'Los movimientos son de prueba. No pagues ni cobres ningún importe.':'Los pagos de los conductores se acuerdan directamente con vos.',refresh()) +
+  return title +
     (ctx.state.pilot ? earnings(ctx,data.ledger) : '') +
     `<section class="pa-box pa-dark pa-stack"><span class="pa-label">${ctx.state.pilot?'Comisiones pendientes · Saldo simulado':'Saldo a pagar a DaleGo'}</span>
       <h2>${esc(ctx.money(data.balance))}</h2><p>Incluye las comisiones de trabajos finalizados, menos los pagos registrados por administración.</p></section>`+

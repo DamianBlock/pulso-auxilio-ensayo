@@ -1,6 +1,6 @@
 import {icon,serviceBike} from './icons.js'
 import {conectarClaves,ocultarClaves} from './mostrar-clave.js'
-import {portadaPiloto,portadaGestion,inicioCliente,motivoRapido,cabeceraPedido,fotoServicio} from './inicio-piloto.js'
+import {portadaPiloto,portadaGestion,inicioCliente,motivoRapido,cabeceraPedido,fotoServicio,navegacionPiloto,pedidosPiloto} from './inicio-piloto.js'
 export {portadaPiloto}
 import {detail,labels,vehicleLabel,cancelJob,ordenarPropuestas,confirmarPropuesta} from './detail.js'
 import {motivosHTML,conectarMotivos,refrescarMotivos} from './motivos.js'
@@ -81,6 +81,8 @@ function dialog(title,body){
   modal.innerHTML=`<div class="flex"><h2 id="modalTitle">${esc(title)}</h2><button aria-label="Cerrar" class="round" data-act="close">${icon('x')}</button></div>${body}`
   conectarClaves(modal)
   if(!modal.open) modal.showModal()
+  else modal.querySelector('.round')?.focus?.()
+  modal.scrollTop=0
 }
 async function api(path,body){
   if(sitioPublico&&(path!=='/api/state'||body!==undefined))throw Error('Abrí la aplicación de tu perfil.')
@@ -101,7 +103,14 @@ function go(to){
   if(route()===to) return refresh()
   location.hash=to
 }
-function header(tab){
+let pantallaPiloto
+function header(tab,job){
+  pantallaPiloto={tipo:tipoApp,state,tab,job,esc}
+  const barra=navegacionPiloto(pantallaPiloto)
+  if(barra){
+    $('#head').innerHTML=barra
+    return
+  }
   const u=state.pilot&&state.legal?.pending?null:state.user
   const active=tab==='job'?(role()==='driver'?'history':defaultTab()):tab
   const nav=state.pilot&&!u?'':Object.entries(tabs[role()]).map(([k,title])=>`<a href="#${k}" ${active===k?'aria-current="page"':''}>${title}</a>`).join('')
@@ -122,7 +131,7 @@ function history(jobs){
     <div><${state.user?'a href="#home"':'button data-act="login"'} class="btn">${state.user?'Pedir auxilio':'Ingresar a mi cuenta'}</${state.user?'a':'button'}></div></section>`}</div>`
 }
 function row(j){
-  return `<a class="card jobrow" href="#job/${j.id}"><div class="tile">${icon(j.service,26)}</div>
+  return `<a class="card jobrow" href="#job/${esc(j.id)}"><div class="tile">${icon(j.service,26)}</div>
     <div class="grow"><h3>${esc(state.services[j.service])} · ${esc(vehicleLabel(state,j))}</h3>
     <small>${esc(j.zone_name)} · ${date(j.created_at)}${j.status==='open'?' · '+j.quote_count+(j.quote_count===1?' propuesta':' propuestas'):''}</small></div>${status(j.status)}${icon('arrow')}</a>`
 }
@@ -455,7 +464,9 @@ async function refresh(quiet=false){
     const invitado=state.pilot&&!state.user
     const servicio=state.pilot&&tipoApp==='cliente'?servicioEnlace():''
     const solicitud=target==='request'&&role()==='driver'&&(!state.pilot||!!servicio)
-    const tab=invitado?defaultTab():Object.hasOwn(tabs[role()],target)||target==='job'&&state.user||solicitud?target:defaultTab()
+    const operativa=state.pilot&&!!tipoApp&&!!state.user&&!gestion
+    const listaPiloto=operativa&&(target==='history'||target==='jobs'&&role()==='driver')
+    const tab=invitado?defaultTab():listaPiloto||Object.hasOwn(tabs[role()],target)||target==='job'&&state.user||solicitud?target:defaultTab()
     const jobView=tab==='job'&&/^[a-z0-9-]+$/i.test(key||'')
     let jobs=[],data
     if(jobView) data=await api('/api/jobs/'+key)
@@ -472,11 +483,11 @@ async function refresh(quiet=false){
     if(quiet&&(result===lastResult&&!(state.pilot&&tab==='overview')||editing())) return
     const c=ctx(tab,jobs)
     const html=invitado?(gestion?portadaGestion(target==='activar'):portadaPiloto(tipoApp,servicio)):jobView?detail(c,data):tab==='consultas'&&role()==='admin'?await informeConsultas(c):
-      role()!=='driver'?await panel(c):tab==='history'?history(jobs):tab==='request'?request(key):home(jobs)
+      listaPiloto?pedidosPiloto(c,row,route()):role()!=='driver'?await panel(c):tab==='history'?history(jobs):tab==='request'?request(key):home(jobs)
     if(version!==rev||quiet&&editing()) return
     lastResult=result
     lastStatus=data?.job.status
-    header(tab)
+    header(tab,data?.job)
     ubicacion?.destroy();ubicacion=null
     const appInstalable=gestion&&state.pilot?'gestion':tipoApp
     const instalar=(state.trial||state.pilot)&&appInstalable&&tab===defaultTab()
@@ -520,9 +531,26 @@ if(typeof document!=='undefined'){
   if(tipoApp||gestion)iniciarInstalacion(window)
   modal.addEventListener('close',()=>{ocultarClaves(modal);const t=modal.querySelector('#toast');if(t)document.body.append(t)})
   document.addEventListener('click',event=>{
+    if(event.target===modal&&modal.querySelector('.dg-lateral')){
+      const r=modal.getBoundingClientRect()
+      if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)modal.close()
+      return
+    }
     const el=event.target.closest('[data-act],[data-as],.skip,a[data-service][data-vehicle-type]')
     if(!el) return
     if(el.matches('.skip')){event.preventDefault();main.focus();return}
+    if(el.dataset.act==='ir-piloto'){
+      if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return
+      event.preventDefault()
+      if(inFlight)return
+      const dest=el.hash.slice(1)
+      if(dest!==route()&&main.querySelector('form[data-dirty]:not(#filtro-historial)')&&
+        !confirm('Hay cambios sin guardar. ¿Querés salir de esta pantalla y descartarlos?'))return
+      modal.close()
+      if(dest!==route())go(dest)
+      else window.scrollTo(0,0)
+      return
+    }
     if(el.dataset.act==='gps-inicio'||el.dataset.act==='jump-map'){
       $('#ubicacion').scrollIntoView({block:'start'})
       const gps=$('[data-act="gps"]')
@@ -540,6 +568,12 @@ if(typeof document!=='undefined'){
     guard(async()=>{
       if(el.dataset.as) return signedIn((await api('/api/demo',{as:el.dataset.as})).user)
       switch(el.dataset.act){
+        case 'menu-piloto':{
+          if(!state.pilot||!tipoApp||state.legal?.pending)return
+          const lateral=navegacionPiloto(pantallaPiloto,true)
+          if(lateral)dialog('Menú',lateral)
+          return
+        }
         case 'atajo':{
           if(!state.pilot||state.user?.role!=='driver'||state.legal?.pending)return
           const key=el.dataset.rapido,description=motivoRapido(key)
@@ -608,6 +642,7 @@ if(typeof document!=='undefined'){
           draft=null
           return go('profile')
         }
+        case 'cuenta-piloto':
         case 'account':return dialog(state.user.name,`<div class="stack small">
           <p>${names[role()]} · ${esc(state.user.phone)}</p>
           ${state.pilot&&role()==='admin'&&!state.pilotMail?'<button class="btn" data-act="invitar">Invitar al piloto</button>':''}
@@ -702,6 +737,10 @@ if(typeof document!=='undefined'){
     if(f.hasAttribute('data-pa-form')||f.hasAttribute('data-consulta-form')) return
     event.preventDefault()
     const b=Object.fromEntries(new FormData(f))
+    if(f.id==='filtro-historial'&&state.pilot&&tipoApp&&state.user&&!state.legal?.pending){
+      if(b.desde>b.hasta)return toast('La fecha de inicio debe ser anterior o igual a la de fin.')
+      return go('history/fechas/'+b.desde+'/'+b.hasta)
+    }
     guard(async()=>{
       if(state.pilot&&state.user&&(f.id==='pilot-consent'||f.id==='pilot-marketing')){
         const {version,user,settings}=f.dataset

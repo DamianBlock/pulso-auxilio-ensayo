@@ -239,7 +239,7 @@ export function detail(ctx,data){
     <label>Comentario opcional<textarea name="body" maxlength="800"></textarea></label>`,'Publicar calificación')):''
   const reports=incidents.map(i=>`<article class="notice"><small>${date(i.created_at)}</small><p>${e(i.body)}</p><strong>${i.resolution?'Resolución · '+e(i.resolution):'Pendiente de revisión'}</strong></article>`).join('')
   return `<div class="stack">
-    <div class="flex"><a href="#${admin?'overview':provider?'jobs':'history'}" class="back">${icon('left',18)} Volver a pedidos</a>
+    <div class="flex"><a href="#${admin?'overview':state.pilot?(done||cancelled?'history':'jobs'):provider?'jobs':'history'}" class="back">${icon('left',18)} ${state.pilot&&!admin&&(done||cancelled)?'Volver al historial':'Volver a pedidos'}</a>
       <button class="btn secondary" data-act="refresh">${icon('refresh',17)} Actualizar</button></div>
     <div class="flex"><h1>${e(state.services[j.service])}</h1>${status(j.status)}</div>
     <div class="columns">
