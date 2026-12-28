@@ -1,6 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {portadaPiloto,resumenPiloto,novedadPiloto} from '../public/app.js'
+import {accesoPiloto,pendientesPiloto,preferenciasPiloto} from '../public/acceso-piloto.js'
+import {documents,statements} from '../src/documentos.mjs'
 import {command,panel} from '../public/panels.js'
 import {detail} from '../public/detail.js'
 
@@ -10,6 +12,53 @@ const servicio={id:'a',status:'open',quote_count:0,quoted:0,vehicle_type:'moto',
 const base={pilot:true,demo:false,services:{maintenance:'Service'},zones:[{id:'v',name:'Tafí Viejo',active:1,lat:-26.7,lon:-65.2}],
   vehicle_types:{moto:'Moto'},transports:{moto:'Moto'},settings:{cash_enabled:1,transfer_enabled:1}}
 const vista={status:s=>s,date:()=>'',esc:String,money:n=>'$'+n}
+const legal={documents,statements,pending:true,version:'v1',settings_at:'2026-12-28',marketing:false}
+const tarifas={registration_cents:0,monthly_cents:0,commission_enabled:true,commission_bps:1050,promo_until:''}
+const checks={legal_terms:'on',legal_privacy:'on',legal_documentation:'on',legal_commercial:'on',legal_service:'on'}
+const expected={version:legal.version,terms:true,privacy:true,marketing:false,documentation:true,commercial:true,service:true,settings_at:legal.settings_at}
+
+test('acuerdos nuevos y pendientes por perfil, sin casillas premarcadas y con lectura integrada',()=>{
+  for(const [tipoApp,user] of [['cliente',cliente],['conductor',prestador],['',{role:'admin',name:'Admin',id:'a'}]]){
+    const state={...base,user,legal,settings:tarifas}
+    const form={querySelector(){},addEventListener(){}}
+    let alta
+    accesoPiloto({...vista,modo:'register',tipoApp,state,dialog:(_,html)=>{alta=html},modal:{querySelector:()=>form}})
+    const pendiente=pendientesPiloto(state,vista.esc,vista.money)
+    assert.match(pendiente,/Salir sin aceptar/)
+    for(const html of [alta,pendiente]){
+      const pro=user.role==='provider'
+      assert.equal((html.match(/<summary>Leer /g)||[]).length,pro?4:2)
+      assert.equal((html.match(/type="checkbox"[^>]* required/g)||[]).length,pro?5:2)
+      assert.doesNotMatch(html,/<input[^>]* checked/)
+      assert.match(html,/name="legal_marketing" autocomplete="off">/)
+      assert.match(html,/Leer Términos y Condiciones/)
+      assert.match(html,/Leer Política de Privacidad/)
+      assert.equal(html.includes('name="legal_documentation"'),pro)
+      assert.equal(html.includes('Comisión 10,5 %'),pro)
+    }
+    const cambios=preferenciasPiloto({...state,legal:{...legal,pending:false,marketing:true}},vista.esc)
+    assert.match(cambios,/name="legal_marketing"[^>]* checked/)
+    assert.doesNotMatch(cambios,/name="legal_(terms|privacy|service)"/)
+  }
+})
+
+test('el alta de conductor manda booleanos, versión vista y tarifas con o sin cargo',async t=>{
+  const original=globalThis.FormData
+  globalThis.FormData=class extends Map{constructor(form){super(Object.entries(form.valores))}}
+  t.after(()=>{globalThis.FormData=original})
+  for(const monthly_cents of [0,12500]){
+    const state={...base,legal,settings:{...tarifas,monthly_cents}}
+    let enviar
+    const recibido=Promise.withResolvers()
+    const form={valores:{name:'Prueba',...checks},querySelector(){},addEventListener(tipo,fn){if(tipo==='submit')enviar=fn},reset(){}}
+    const modal={querySelector:()=>form,querySelectorAll:()=>[],addEventListener(){},removeEventListener(){}}
+    accesoPiloto({...vista,modo:'register',tipoApp:'conductor',state,modal,dialog(){},signedIn(){},
+      api:async(path,body)=>{recibido.resolve([path,body]);return {user:prestador}}})
+    enviar({preventDefault(){},stopPropagation(){}})
+    assert.deepEqual(await recibido.promise,['/api/register',{role:'provider',name:'Prueba',legal:expected,
+      ...(monthly_cents?{terms_at:legal.settings_at}:{})}])
+  }
+})
 
 test('las portadas privadas separan acceso, invitación, instalación y administración',()=>{
   const sitio=portadaPiloto('')
@@ -72,14 +121,21 @@ test('los avisos comparan solo la vista y el usuario actuales sin revelar datos 
 
 test('el navegador de Conductor espera la cuenta y avisa sin interrumpir ediciones',async t=>{
   const location={pathname:'/conductor/',hash:''}
-  let user=null,jobs=[],intervalo,actualizar,borrador=false
+  let user=null,jobs=[],intervalo,actualizar,borrador=false,pendiente=false,promo=false
   const llamadas=[]
+  const cambios=[]
   const fetch=async(path,opts)=>{
     llamadas.push([path,opts.headers['X-DaleGo-App']])
-    return Response.json(path==='/api/state'?{...base,user}:path==='/api/jobs'?{jobs}:{})
+    if(opts.method==='POST'){
+      const body=JSON.parse(opts.body)
+      cambios.push([path,body])
+      if(path==='/api/pilot/consent')pendiente=false
+      promo=body.marketing
+    }
+    return Response.json(path==='/api/state'?{...base,user,settings:tarifas,legal:{...legal,pending:pendiente,marketing:promo}}:path==='/api/jobs'?{jobs}:{})
   }
   const dibujado=Promise.withResolvers()
-  const main={querySelector:s=>s.includes('data-dirty')&&borrador?{}:null,
+  const main={querySelector:s=>s.includes('data-dirty')&&borrador||s==='#pilot-consent'&&main.html?.includes('id="pilot-consent"')?{}:null,
     set innerHTML(v){this.html=v;dibujado.resolve()}}
   const head={},toast={classList:{add(){},remove(){}}}
   const modal={open:false,addEventListener(){},close(){}}
@@ -89,7 +145,8 @@ test('el navegador de Conductor espera la cuenta y avisa sin interrumpir edicion
   const document={querySelector:s=>nodes[s],addEventListener:on,body:{append(){}}}
   const window={addEventListener:on,scrollTo(){},location,navigator:{}}
   const originalTimeout=globalThis.setTimeout
-  for(const [key,value] of Object.entries({document,window,location,fetch,setInterval:(fn,ms)=>{actualizar=fn;intervalo=ms},
+  const FormData=class extends Map{constructor(form){super(Object.entries(form.valores))}}
+  for(const [key,value] of Object.entries({document,window,location,fetch,FormData,setInterval:(fn,ms)=>{actualizar=fn;intervalo=ms},
     setTimeout:(fn,ms,...args)=>ms===4600?undefined:originalTimeout(fn,ms,...args)})){
     const previo=Object.getOwnPropertyDescriptor(globalThis,key)
     Object.defineProperty(globalThis,key,{configurable:true,writable:true,value})
@@ -103,10 +160,28 @@ test('el navegador de Conductor espera la cuenta y avisa sin interrumpir edicion
   assert.doesNotMatch(head.innerHTML,/Mis pedidos|Pedir auxilio|Perfiles/)
   assert.equal(intervalo,6000)
   user=prestador
+  pendiente=true
+  location.hash='#job/privado'
+  eventos.hashchange()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.match(main.html,/Aceptar y continuar/)
+  assert.doesNotMatch(head.innerHTML,/Mis pedidos|Mi ficha|Avisos|data-act="account"/)
   location.hash='#jobs'
   eventos.hashchange()
   await new Promise(resolve=>setImmediate(resolve))
+  await actualizar()
+  assert.ok(llamadas.every(([path])=>path==='/api/state'))
+  const enviar=async(id,valores)=>{
+    const dataset={user:user.id,version:legal.version,settings:legal.settings_at}
+    eventos.submit({target:{id,dataset,valores,hasAttribute:()=>false},preventDefault(){}})
+    await new Promise(resolve=>setImmediate(resolve))
+  }
+  await enviar('pilot-consent',{...checks,legal_marketing:'on'})
+  assert.deepEqual(cambios,[['/api/pilot/consent',{...expected,marketing:true,expected_user_id:user.id}]])
   assert.match(main.html,/Completá tu ficha/)
+  await enviar('pilot-marketing',{})
+  assert.deepEqual(cambios[1],['/api/pilot/marketing',{version:legal.version,marketing:false,expected_user_id:user.id}])
+  assert.equal(promo,false)
   const previo=main.html
   borrador=true
   jobs=[servicio]

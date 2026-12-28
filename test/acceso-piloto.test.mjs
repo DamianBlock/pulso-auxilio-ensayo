@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {randomBytes,createHash} from 'node:crypto'
 import {start} from '../src/server.mjs'
 import {pilotMail} from '../src/acceso-piloto.mjs'
+import {documents,statements} from '../src/documentos.mjs'
 import {inProcess} from './support/http.mjs'
 import {accesoPiloto} from '../public/acceso-piloto.js'
 
@@ -37,13 +38,16 @@ async function pilot(t,mail=null){
       return out
     }
   }
-  return {browser,seed,db}
+  const {legal:{version,settings_at}}=await browser()('/api/state')
+  const legal={version,terms:true,privacy:true,marketing:false}
+  const acceptance={...legal,documentation:true,commercial:true,service:true,settings_at}
+  return {browser,seed,db,legal,acceptance}
 }
 test('altas privadas por rol y uso único, sin administración pública ni acceso a otros canales',async t=>{
-  const {browser,seed,db}=await pilot(t)
+  const {browser,seed,db,legal,acceptance}=await pilot(t)
   const root=browser(),client=browser('cliente'),pro=browser('conductor')
-  const acc={...admin,invitation:await seed('admin')}
-  await root('/api/register',admin,403)
+  const acc={...admin,legal,invitation:await seed('admin')}
+  await root('/api/register',{...admin,legal},403)
   await client('/api/register',acc,403)
   await root('/api/pilot/invite',{role:'driver'},401)
   await root('/api/register',acc,403,{Origin:'https://externo.invalid'})
@@ -52,25 +56,58 @@ test('altas privadas por rol y uso único, sin administración pública ni acces
   assert.equal((await root('/api/state')).pilotMail,false)
   await root('/api/pilot/invite',{role:'admin'},403)
   const {invitation}=await root('/api/pilot/invite',{role:'driver'})
-  await pro('/api/register',{...provider,invitation},403)
-  await client('/api/register',{...driver,invitation:await seed('driver',-100)},403)
-  await client('/api/register',{...driver,invitation,phone:admin.phone},409)
-  const {user,recovery}=await client('/api/register',{...driver,invitation})
+  await pro('/api/register',{...provider,legal:acceptance,invitation},403)
+  await client('/api/register',{...driver,legal,invitation:await seed('driver',-100)},403)
+  await client('/api/register',{...driver,legal,invitation,phone:admin.phone},409)
+  const {user,recovery}=await client('/api/register',{...driver,legal,invitation})
   assert.equal(user.role,'driver')
   assert.deepEqual(await db.get('SELECT * FROM pilot_recovery WHERE user_id=?',user.id),{user_id:user.id,token_hash:hash(recovery)})
-  await client('/api/register',{...driver,invitation,phone:'3810000110'},403)
+  await client('/api/register',{...driver,legal,invitation,phone:'3810000110'},403)
   await client('/api/pilot/invite',{role:'provider'},403)
-  await root('/api/register',{...admin,phone:'3810000112',invitation:await seed('admin')},403)
+  await root('/api/register',{...admin,legal,phone:'3810000112',invitation:await seed('admin')},403)
   const providerToken=await root('/api/pilot/invite',{role:'provider'})
-  assert.equal((await pro('/api/register',{...provider,...{invitation:providerToken.invitation}})).user.role,'provider')
+  assert.equal((await pro('/api/register',{...provider,legal:acceptance,invitation:providerToken.invitation})).user.role,'provider')
   await pro('/api/admin/consultas',undefined,403)
   assert.ok(!JSON.stringify(await root('/api/state')).includes(registered.recovery))
 })
+test('el alta exige la versión vigente y cada decisión obligatoria sin gastar la invitación ante un rechazo',async t=>{
+  const {browser,seed,db,legal,acceptance}=await pilot(t)
+  const client=browser('cliente'),pro=browser('conductor')
+  const person={...driver,invitation:await seed('driver')}
+  const business={...provider,invitation:await seed('provider')}
+  await client('/api/register',person,400)
+  await client('/api/register',{...person,legal:{...legal,version:'anterior'}},409)
+  for(const field of ['terms','privacy']){
+    await client('/api/register',{...person,legal:{...legal,[field]:false}},400)
+  }
+  await pro('/api/register',{...business,legal:{...acceptance,settings_at:'anterior'}},409)
+  for(const field of ['documentation','commercial','service']){
+    await pro('/api/register',{...business,legal:{...acceptance,[field]:false}},400)
+  }
+  assert.deepEqual(await db.all('SELECT id FROM users'),[])
+  assert.deepEqual(await db.all('SELECT id FROM sessions'),[])
+  assert.deepEqual(await db.all('SELECT provider_id FROM subscriptions'),[])
+  assert.equal((await db.get('SELECT COUNT(*) AS n FROM pilot_invites')).n,2)
+  await client('/api/register',{...person,legal})
+  await pro('/api/register',{...business,legal:{...acceptance,marketing:true}})
+  const a=await client('/api/state'),b=await pro('/api/state')
+  assert.equal(a.legal.pending,false)
+  assert.equal(a.legal.marketing,false)
+  assert.equal(b.legal.pending,false)
+  assert.equal(b.legal.marketing,true)
+  const receipt=await db.get('SELECT * FROM pilot_consents WHERE user_id=?',b.user.id)
+  assert.equal(receipt.role,'provider')
+  assert.deepEqual([receipt.documentation,receipt.commercial,receipt.service],[1,1,1])
+  assert.equal(receipt.settings_at,acceptance.settings_at)
+  assert.equal(JSON.parse(receipt.settings_json).commission_bps,b.settings.commission_bps)
+  for(const key of ['commercial','service'])assert.deepEqual(JSON.parse(receipt.documents_json)[key],documents[key])
+  assert.equal((await db.get('SELECT COUNT(*) AS n FROM pilot_invites')).n,0)
+})
 test('recuperación privada por cuenta, rota el código y cierra las sesiones de los dos dispositivos',async t=>{
-  const {browser,seed}=await pilot(t)
+  const {browser,seed,legal}=await pilot(t)
   const a=browser('cliente'),b=browser('cliente'),c=browser('conductor')
   const {phone,password}=driver
-  const first=await a('/api/register',{...driver,invitation:await seed('driver')})
+  const first=await a('/api/register',{...driver,legal,invitation:await seed('driver')})
   await b('/api/login',{phone,password})
   await c('/api/pilot/recovery-code',{password},401)
   await a('/api/pilot/recovery-code',{password:token()},403)
@@ -102,7 +139,7 @@ test('correo desactivado por defecto y verificación simulada ligada al alta, co
     inbox.push(letter.text.match(/\d{8}/)[0])
     return {ok:true}
   })
-  const {browser,seed,db}=await pilot(t,send)
+  const {browser,seed,db,legal}=await pilot(t,send)
   const client=browser('cliente')
   const start={role:'driver',invitation:await seed('driver'),email:'cliente@example.invalid',phone:driver.phone}
   assert.equal((await client('/api/state')).pilotMail,true)
@@ -111,7 +148,7 @@ test('correo desactivado por defecto y verificación simulada ligada al alta, co
   await client('/api/pilot/email',start)
   await client('/api/pilot/email',start,429)
   assert.equal(inbox.length,1)
-  const account={...driver,...start,pin:inbox[0]}
+  const account={...driver,...start,legal,pin:inbox[0]}
   await client('/api/register',{...account,email:'otro@example.invalid'},403)
   await client('/api/register',{...account,phone:provider.phone},403)
   for(let n=0;n<3;n++)await client('/api/register',{...account,pin:'00000000'},403)
@@ -120,10 +157,10 @@ test('correo desactivado por defecto y verificación simulada ligada al alta, co
   const other={...start,invitation:await seed('driver')}
   await client('/api/pilot/email',other)
   await db.run('UPDATE pilot_mail SET expires_at=?',new Date(0).toISOString())
-  await client('/api/register',{...driver,...other,pin:inbox[1]},403)
+  await client('/api/register',{...driver,...other,legal,pin:inbox[1]},403)
   const fresh={...start,invitation:await seed('driver')}
   await client('/api/pilot/email',fresh)
-  const {user}=await client('/api/register',{...driver,...fresh,pin:inbox[2]})
+  const {user}=await client('/api/register',{...driver,...fresh,legal,pin:inbox[2]})
   assert.equal((await db.get('SELECT email_hash FROM pilot_verified WHERE user_id=?',user.id)).email_hash,hash(start.email))
   assert.ok(!await db.get('SELECT * FROM pilot_mail WHERE token_hash=?',hash(fresh.invitation)))
 })
@@ -131,12 +168,12 @@ test('el diálogo de alta separa los tres perfiles y solo pide correo si está c
   for(const tipoApp of ['','cliente','conductor']){
     let out
     const form={addEventListener(){},querySelector(){}}
-    const config={modo:'register',tipoApp,state:{settings:{}},modal:{querySelector:()=>form},
+    const config={modo:'register',tipoApp,esc:String,state:{settings:{},legal:{documents,statements,version:'1',settings_at:'1'}},modal:{querySelector:()=>form},
       money:()=>'',dialog:(title,body)=>{out=title+body}}
     accesoPiloto(config)
     assert.match(out,/Código de invitación/)
-    assert.equal(out.includes('DNI ficticio'),tipoApp==='cliente')
-    assert.equal(out.includes('Administración'),tipoApp==='')
+    assert.equal(out.includes('name="dni"'),tipoApp==='cliente')
+    assert.equal(out.includes('· Administración'),tipoApp==='')
     assert.equal(out.includes('name="email"'),false)
     config.state.pilotMail=true
     accesoPiloto(config)

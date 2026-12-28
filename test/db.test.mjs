@@ -100,7 +100,7 @@ async function seed(tx) {
   return { job, quote, provider, driver, zone, stamp };
 }
 
-test('SQLite 002 a 006 conserva el contrato y el cargo, sin inventar la movilidad ni el destino', async t => {
+test('SQLite 002 a 007 conserva el contrato y el cargo, sin inventar la movilidad ni el destino', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'pulso-movilidad-'));
   const filename = join(dir, 'anterior.sqlite');
   let db;
@@ -135,7 +135,9 @@ test('SQLite 002 a 006 conserva el contrato y el cargo, sin inventar la movilida
   const { job, driver, provider, zone, stamp } = data;
   db = await openDb({ filename, url: '' });
   assert.deepEqual((await db.all('SELECT version FROM schema_versions ORDER BY version')).map(r => r.version),
-    ['001','002','003','004','005','006']);
+    ['001','002','003','004','005','006','007']);
+  assert.deepEqual(await db.all('SELECT * FROM pilot_consents'), []);
+  assert.deepEqual(await db.all('SELECT * FROM pilot_marketing'), []);
   const defaults = {
     jobs: { vehicle_type: 'unspecified', destination_address:null, destination_lat:null, destination_lon:null, route_m:null },
     providers: { vehicle_types: '["car"]', transport: 'unspecified', documentation:null },

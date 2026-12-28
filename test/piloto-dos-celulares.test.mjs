@@ -74,6 +74,25 @@ test('Piloto comparte pedido, presupuesto, contrato y cierre entre dos celulares
   assert.equal((await cliente('/api/login', pasajero)).user.role, 'driver')
   await conductor('/api/jobs', undefined, 401)
   assert.equal((await conductor('/api/login', prestador)).user.id, id)
+  // Las dos cuentas ya existían antes de incorporar las aceptaciones.
+  const clientePendiente = await cliente('/api/state')
+  const conductorPendiente = await conductor('/api/state')
+  assert.equal(clientePendiente.legal.pending, true)
+  assert.equal(conductorPendiente.legal.pending, true)
+  assert.equal(conductorPendiente.profile, null)
+  await cliente('/api/jobs', requestBody(zone), 403)
+  await conductor('/api/jobs', undefined, 403)
+  const general = { version: clientePendiente.legal.version, terms: true, privacy: true, marketing: false }
+  await cliente('/api/pilot/consent', { ...general, expected_user_id: clientePendiente.user.id })
+  assert.equal((await conductor('/api/state')).legal.pending, true)
+  const professional = {
+    ...general, expected_user_id: id, version: conductorPendiente.legal.version,
+    settings_at: conductorPendiente.legal.settings_at, documentation: true, commercial: true, service: true
+  }
+  await conductor('/api/pilot/consent', { ...professional, commercial: false }, 400)
+  await conductor('/api/pilot/consent', { ...professional, settings_at: 'anterior' }, 409)
+  await conductor('/api/pilot/consent', professional)
+  assert.equal((await conductor('/api/state')).profile.transport, 'moto')
   await cliente('/api/admin/consultas', undefined, 403)
   await conductor('/api/admin/consultas', undefined, 403)
 
@@ -111,6 +130,7 @@ test('Piloto comparte pedido, presupuesto, contrato y cierre entre dos celulares
   }
   const reconectado = celular(app, 'cliente')
   await reconectado('/api/login', pasajero)
+  assert.equal((await reconectado('/api/state')).legal.pending, false)
   const final = await reconectado(path)
   assert.equal(final.job.status, 'completed')
   assert.deepEqual(final.contract, confirmado.contract)
