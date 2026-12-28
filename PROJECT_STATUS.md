@@ -1,5 +1,13 @@
 # Estado de DaleGo
 
+## Menú y navegación móvil por perfil · 28 de diciembre de 2026
+
+**1.0.0-pilot.12** · En Cliente y Conductor se adaptó la navegación de Mueve a las funciones del piloto. El menú lateral incluye cuenta, avisos, privacidad y salida. La barra inferior en celulares y en modo instalado responde a toques para conservar el desplazamiento del mapa. Antes del ingreso muestra Inicio, Ingresar, Registro y Ayuda. El acceso de Gestión conserva su propia instalación y requiere la cuenta del titular.
+
+Cliente separa Inicio, Pedidos, Historial y Ayuda. Conductor separa Pedidos, Historial, Ganancias y Mi ficha. El historial muestra trabajos terminados o cancelados por fecha de pedido, con rango inclusivo o últimas dos semanas según el día de Tucumán. Ganancias conserva datos simulados, comisiones y los límites de aprobación de la ficha. Se reutilizan las consultas existentes, sin cambiar la API ni la base.
+
+Con Node 24.15.0, npm run check pasó sobre 79 archivos de JavaScript y npm test aprobó 214 de 214 pruebas con datos de prueba. Se cubrieron los menús por rol, el acceso con acuerdos pendientes, la separación de pedidos, el filtro de fechas y los casos de cuenta incompleta. Las vistas con sesión se probaron por código con datos ficticios. No se instalaron aplicaciones en un teléfono físico ni se probaron pagos o viajes reales.
+
 ## Correo transaccional con Brevo · 28 de diciembre de 2026
 
 **1.0.0-pilot.11** · El servidor de DaleGo Piloto usa la API HTTPS de Brevo para el alta, la vinculación de una cuenta anterior y la recuperación de contraseña. Se actualizó el aviso de privacidad, de modo que las cuentas anteriores deben revisar la nueva versión. Se conservan los permisos de Gestión, la aprobación de prestadores, la vigencia del código por diez minutos y los respaldos. No se requieren migraciones.
