@@ -1,5 +1,5 @@
 import {icon,serviceBike} from './icons.js'
-import {portadaPiloto,portadaGestion,inicioCliente,motivoRapido,cabeceraPedido} from './inicio-piloto.js'
+import {portadaPiloto,portadaGestion,inicioCliente,motivoRapido,cabeceraPedido,fotoServicio} from './inicio-piloto.js'
 export {portadaPiloto}
 import {detail,labels,vehicleLabel,cancelJob,ordenarPropuestas,confirmarPropuesta} from './detail.js'
 import {motivosHTML,conectarMotivos,refrescarMotivos} from './motivos.js'
@@ -60,6 +60,10 @@ let timer,syncing=false,anterior,avisosActivos=false
 let ubicacion
 const activeZone=()=>state.zones.find(z=>z.id===zoneId)||state.zones[0]
 const route=()=>location.hash.slice(1)
+function servicioEnlace(){
+  const [vista,key,...extra]=route().split('/')
+  return vista==='request'&&key&&!extra.length&&Object.hasOwn(state.services,key)?key:''
+}
 const role=()=>state.user?.role||'driver'
 const defaultTab=()=>Object.keys(tabs[role()])[0]
 function toast(text){
@@ -121,7 +125,7 @@ function row(j){
     <small>${esc(j.zone_name)} · ${date(j.created_at)}${j.status==='open'?' · '+j.quote_count+(j.quote_count===1?' propuesta':' propuestas'):''}</small></div>${status(j.status)}${icon('arrow')}</a>`
 }
 let serviceFilter='all'
-export function serviceCatalog(services,filter='all'){
+export function serviceCatalog(services,filter='all',piloto=false){
   const groups=serviceGroups(services)
   if(!groups.some(g=>g.id===filter))filter='all'
   const options=[{id:'all',label:'Todos'},...groups]
@@ -130,7 +134,7 @@ export function serviceCatalog(services,filter='all'){
     </div>
     <div class="services" id="services" aria-live="polite">
     ${groups.filter(g=>filter==='all'||g.id===filter).map(group=>group.keys.map(key=>`<a class="service" data-group="${group.id}" href="#request/${esc(key)}">
-      <span class="tile">${icon(key,27)}</span>
+      ${piloto&&fotoServicio(key,true)||`<span class="tile">${icon(key,27)}</span>`}
       <div><h3>${esc(services[key])}</h3><p>${esc(copy[key])}</p></div>
       ${icon('arrow',18)}</a>`).join('')).join('')}</div>`
 }
@@ -138,7 +142,7 @@ function home(jobs){
   const zone=activeZone(),current=jobs.filter(x=>!['completed','cancelled'].includes(x.status))
   if(state.pilot){
     const c=ctx('home',jobs)
-    return inicioCliente(c,zone,current,current.map(row).join(''),serviceCatalog(state.services,serviceFilter),bloquePortada(c))
+    return inicioCliente(c,zone,current,current.map(row).join(''),serviceCatalog(state.services,serviceFilter,true),bloquePortada(c))
   }
   return `<section class="hero">
     <div class="heroCopy"><button class="zone" data-act="zones">${icon('pin',17)} ${esc(zone?.name||'Ver cobertura')} ${icon('chevron',14)}</button>
@@ -314,6 +318,10 @@ function confirmRequest(){
 }
 async function signedIn(user){
   modal.close()
+  if(state.pilot&&tipoApp==='cliente'&&user.role==='driver'&&servicioEnlace()){
+    draft=null
+    return refresh()
+  }
   const keep=route().startsWith('request/')&&draft?.vehicle&&user.role==='driver'
   if(!keep) draft=null
   if(keep){await refresh();if(!state.legal?.pending)confirmRequest()}
@@ -443,7 +451,9 @@ async function refresh(quiet=false){
     if(pendiente)quiet=false
     const [target,key]=route().split('/')
     const invitado=state.pilot&&!state.user
-    const tab=invitado?defaultTab():Object.hasOwn(tabs[role()],target)||target==='job'&&state.user||target==='request'&&role()==='driver'?target:defaultTab()
+    const servicio=state.pilot&&tipoApp==='cliente'?servicioEnlace():''
+    const solicitud=target==='request'&&role()==='driver'&&(!state.pilot||!!servicio)
+    const tab=invitado?defaultTab():Object.hasOwn(tabs[role()],target)||target==='job'&&state.user||solicitud?target:defaultTab()
     const jobView=tab==='job'&&/^[a-z0-9-]+$/i.test(key||'')
     let jobs=[],data
     if(jobView) data=await api('/api/jobs/'+key)
@@ -459,7 +469,7 @@ async function refresh(quiet=false){
     if(data?.job.status==='cancelled'&&lastStatus!=='cancelled')quiet=false
     if(quiet&&(result===lastResult&&!(state.pilot&&tab==='overview')||editing())) return
     const c=ctx(tab,jobs)
-    const html=invitado?(gestion?portadaGestion(target==='activar'):portadaPiloto(tipoApp)):jobView?detail(c,data):tab==='consultas'&&role()==='admin'?await informeConsultas(c):
+    const html=invitado?(gestion?portadaGestion(target==='activar'):portadaPiloto(tipoApp,servicio)):jobView?detail(c,data):tab==='consultas'&&role()==='admin'?await informeConsultas(c):
       role()!=='driver'?await panel(c):tab==='history'?history(jobs):tab==='request'?request(key):home(jobs)
     if(version!==rev||quiet&&editing()) return
     lastResult=result
@@ -533,7 +543,7 @@ if(typeof document!=='undefined'){
         }
         case 'filter':{
           serviceFilter=el.dataset.group
-          $('#catalog').innerHTML=serviceCatalog(state.services,serviceFilter)
+          $('#catalog').innerHTML=serviceCatalog(state.services,serviceFilter,state.pilot)
           $('#catalog [aria-pressed="true"]').focus({preventScroll:true})
           return
         }

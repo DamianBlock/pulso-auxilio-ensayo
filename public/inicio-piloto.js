@@ -3,13 +3,44 @@ import {opcionesApps} from './instalar.js'
 
 const fotos={
   mecanica:['mecanica-v1','Mecánico revisando la batería de un auto'],
-  ruta:['moto-ruta-v1','Técnico en moto por la ruta con su caja de herramientas trasera'],
-  service:['moto-service-v1','Mecánico que llegó en moto haciendo un service en la calle'],
-  grua:['grua-v1','Grúa de plataforma trasladando un auto']
+  ruta:['moto-ruta-v1','Técnico en moto por la ruta con su caja de herramientas trasera']
 }
 function foto(key){
   const [nombre,alt]=fotos[key]
   return `<img class="dg-foto" src="/${nombre}.webp" width="1080" height="${nombre.startsWith('moto-')?540:539}" alt="${alt}" fetchpriority="high">`
+}
+
+// La portada pública funciona sin consultar datos de la cuenta. Los textos
+// breves acompañan a las fotos, incluso antes de que carguen las miniaturas.
+const servicios={
+  tire:['Gomería móvil','Gomero trabajando en una rueda con una llave de impacto'],
+  battery:['Auxilio de batería','Pinzas de arranque conectadas a la batería de un auto'],
+  fuel:['Combustible','Prestador cargando combustible con un bidón'],
+  tow:['Grúa y remolque','Grúa de plataforma trasladando un auto','grua'],
+  maintenance:['Service a domicilio','Mecánico que llegó en moto haciendo un service en la calle','moto-service'],
+  mechanic:['Mecánica ligera','Mecánico ajustando una pieza del motor con una llave'],
+  electrical:['Electricidad','Técnica revisando los fusibles con un multímetro'],
+  scan:['Escaneo','Equipo de diagnóstico conectado en el interior del auto'],
+  locksmith:['Cerrajería','Cerrajero entregando una llave de auto'],
+  parts:['Repuestos','Entrega de filtros y un disco de freno en moto'],
+  wash:['Lavado a domicilio','Lavado de un auto con espuma y agua a presión'],
+  accessories:['Accesorios','Colocación de un baúl de herramientas en una moto']
+}
+export function fotoServicio(key,mini=false){
+  if(typeof key!=='string'||!Object.hasOwn(servicios,key))return ''
+  const [,alt,archivo=key]=servicios[key]
+  return mini
+    ?`<img class="dg-mini" src="/${key}-mini-v1.webp" width="384" height="192" loading="lazy" decoding="async" fetchpriority="low" alt="">`
+    :`<img class="dg-foto" src="/${archivo}-v1.webp" width="832" height="416" alt="${alt}" fetchpriority="high">`
+}
+function galeria(){
+  return `<section class="dg-galeria" aria-labelledby="dg-elegir">
+    <h2 id="dg-elegir">Elegí un servicio</h2>
+    <p>Entrá a DaleGo Cliente para pedir presupuestos.</p>
+    <div class="dg-fichas">${Object.entries(servicios).map(([key,[titulo]])=>
+      `<a class="dg-ficha" href="/cliente/#request/${key}">${fotoServicio(key,true)}
+        <span>${titulo} ${icon('arrow',18)}</span></a>`).join('')}</div>
+  </section>`
 }
 
 export function portadaGestion(activar=false){
@@ -23,14 +54,17 @@ export function portadaGestion(activar=false){
   </section>`
 }
 
-export function portadaPiloto(tipo){
+export function portadaPiloto(tipo,seleccion=''){
   const prestador=tipo==='conductor', sitio=!tipo
-  const titulo=sitio?'Auxilio y service para autos y motos':prestador?'Recibí pedidos y enviá presupuestos':'Pedí auxilio para tu auto o moto'
-  const descripcion=sitio?'Un mecánico en moto, una gomería móvil o una grúa. Elegí el servicio que necesitás y compará presupuestos.':
+  const elegido=tipo==='cliente'&&Object.hasOwn(servicios,seleccion)
+  const imagen=elegido?fotoServicio(seleccion):prestador?fotoServicio('maintenance'):foto(sitio?'ruta':'mecanica')
+  const titulo=elegido?servicios[seleccion][0]:sitio?'Auxilio y service para autos y motos':prestador?'Recibí pedidos y enviá presupuestos':'Pedí auxilio para tu auto o moto'
+  const descripcion=elegido?'Ingresá para completar los datos del vehículo y la ubicación. Antes de enviar el pedido vas a poder revisarlo.':
+    sitio?'Un mecánico en moto, una gomería móvil o una grúa. Elegí el servicio que necesitás y compará presupuestos.':
     prestador?'¿Hacés service en moto? Elegí tu zona y los trabajos que ofrecés. También hay pedidos para móviles de auxilio y grúas.':
     'Marcá dónde estás y elegí quién te asiste según el precio, la demora y las calificaciones.'
   return `<section class="dg-bienvenida">
-    <div class="dg-portada-foto${sitio?' dg-ruta':''}">${foto(sitio?'ruta':prestador?'service':'mecanica')}</div>
+    <div class="dg-portada-foto${sitio?' dg-ruta':''}">${imagen}</div>
     <div class="dg-presentacion">
       <strong>${icon(sitio?'pin':prestador?'mechanic':'car',19)} ${sitio?'Tucumán':prestador?'DaleGo Conductor':'DaleGo Cliente'}</strong>
       <h1>${titulo}</h1><p>${descripcion}</p>
@@ -40,7 +74,8 @@ export function portadaPiloto(tipo){
       </div>`}
     </div>
   </section>
-  ${sitio?opcionesApps(true):
+  ${elegido?'<a class="back dg-volver" href="/">Elegir otro servicio</a>':''}
+  ${sitio?opcionesApps(true)+galeria():
     `<details class="dg-guia"><summary>Cómo probar ${prestador?'como conductor':'como cliente'}</summary>
     <p>${prestador?'Completá Mi ficha y esperá la habilitación. Activá tu disponibilidad y elegí la misma localidad y el mismo servicio que el cliente.':
       'Elegí un servicio y una localidad que cubra el prestador. Dejá abierto el pedido para recibir su presupuesto.'}</p>
@@ -87,6 +122,6 @@ export function inicioCliente({state,esc},zone,current,rows,catalog,precios){
 }
 
 export function cabeceraPedido(service,label){
-  const image=service==='tow'?'grua':service==='maintenance'?'service':null
-  return image?`<div class="dg-portada-pedido">${foto(image)}<h1>${label}</h1></div>`:`<h1>${label}</h1>`
+  const image=fotoServicio(service)
+  return image?`<div class="dg-portada-pedido">${image}<h1>${label}</h1></div>`:`<h1>${label}</h1>`
 }
