@@ -8,6 +8,7 @@ import {openDb} from './db.mjs'
 import {check} from './util.mjs'
 import {bootstrap, auth, state, currentUser} from './auth.mjs'
 import {pilotAccountPaths,pilotMail} from './acceso-piloto.mjs'
+import {lastChoice,legalState,requireAcceptance,recordConsent,changeMarketing} from './consentimiento.mjs'
 import {management} from './management.mjs'
 import {jobsApi} from './jobs.mjs'
 import {createExample} from './example.mjs'
@@ -174,6 +175,21 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
       const dispatch=async tx=>{
         const user=await currentUser(tx,req,cookieName)
         if(rol&&user)check(user.role===rol,'Perfil no disponible para esta app.',403)
+        if(pilot){
+          if(path==='/api/pilot/consent'||path==='/api/pilot/marketing'){
+            check(method==='POST','Método no permitido.',405)
+            check(user,'Ingresá para continuar.',401)
+            if(path==='/api/pilot/consent')return recordConsent(tx,user,body)
+            return changeMarketing(tx,user,body,await lastChoice(tx,user))
+          }
+          const choice=await lastChoice(tx,user)
+          if(path==='/api/state'&&method==='GET'){
+            // Hasta confirmar, no exponer la ficha, los vínculos ni zonas inactivas.
+            const view=await state(tx,choice?user:null,false)
+            return {...view,user,pilot:true,pilotMail:!!mail,legal:legalState(user,choice,view.settings)}
+          }
+          if(user)requireAcceptance(choice)
+        }
         if(path==='/api/consultas'||path==='/api/admin/consultas'){
           if(demo&&path==='/api/admin/consultas'){
             check(user,'Ingresá para continuar.',401)
@@ -192,7 +208,6 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
         }
         if(path==='/api/state'&&method==='GET'){
           const view=await state(tx,user,demo)
-          if(pilot){view.pilot=true;view.pilotMail=!!mail}
           if(trial)view.trial=true
           if(examples){
             view.example_job_id=examples.car

@@ -1,6 +1,7 @@
 import {randomBytes, scrypt, timingSafeEqual, createHash} from 'node:crypto'
 import {promisify} from 'node:util'
 import {ejemploDocumental,huellaDni} from './identidad.mjs'
+import {recordConsent} from './consentimiento.mjs'
 import {pilotAccountPaths,pilotAccount,prepareInvite,consumeInvite,newRecovery} from './acceso-piloto.mjs'
 import config from '../config/defaults.json' with {type:'json'}
 import {check, id, now, str, phone, SERVICES, VEHICLE_TYPES, TRANSPORTS, settingsOf, recordSettings, profileRow} from './util.mjs'
@@ -142,7 +143,10 @@ async function account(options){
           'Revisá y aceptá las tarifas vigentes antes de registrarte.',409)
       }
       user=await insertUser(tx,...registration)
-      if(pilot)recovery=await newRecovery(tx,user.id,invitation.emailHash)
+      if(pilot){
+        await recordConsent(tx,user,body.legal,true)
+        recovery=await newRecovery(tx,user.id,invitation.emailHash)
+      }
     }
     await tx.run('DELETE FROM sessions WHERE id=? OR expires_at<=?',sid(req,cookieName),now())
     if(user) await tx.run('INSERT INTO sessions(id,user_id,expires_at) VALUES (?,?,?)',

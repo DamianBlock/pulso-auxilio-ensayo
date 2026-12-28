@@ -1,5 +1,6 @@
 import {createHash,randomBytes,randomInt} from 'node:crypto'
 import {check,now,phone} from './util.mjs'
+import {lastChoice,requireAcceptance} from './consentimiento.mjs'
 
 export const pilotAccountPaths=['/api/pilot/invite','/api/pilot/recovery-code','/api/pilot/recover','/api/pilot/email']
 const digest=value=>createHash('sha256').update(value).digest('hex')
@@ -113,6 +114,7 @@ export async function pilotAccount({db,path,body,req,cookieName,rol,mail},{curre
     const user=await currentUser(conn,req,cookieName)
     check(user,'Ingresá para continuar.',401)
     check(!rol||user.role===rol,'Cuenta de otra aplicación.',403)
+    requireAcceptance(await lastChoice(conn,user))
     return user
   }
   if(path==='/api/pilot/invite'){
