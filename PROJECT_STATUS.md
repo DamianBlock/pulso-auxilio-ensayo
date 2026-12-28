@@ -1,5 +1,13 @@
 # Estado de DaleGo
 
+## Service en moto y acceso de gestión · 28 de diciembre de 2026
+
+**1.0.0-pilot.8** · La portada muestra al prestador en ruta con la caja de herramientas. La pantalla de Conductor y el pedido de service muestran el trabajo en la calle. La grúa conserva su imagen en los traslados. Las nuevas imágenes ilustrativas de IA pesan 185.014 bytes en conjunto.
+
+La portada del piloto abre sin consultar sesiones. La ayuda solo solicita documentos sin credenciales. Gestión tiene un ingreso separado sin manifiesto de instalación y se conserva el acceso por invitación de un solo uso del titular. El servidor sigue validando rol, sesión y acuerdos para los datos y las operaciones. La separación de páginas no limita el acceso a un dispositivo concreto. Las invitaciones que genera el titular solo sirven para clientes o prestadores.
+
+Pasaron npm run check y las 175 pruebas de npm test con Node 24.15.0 y SQLite desechable. Se incluyeron la navegación por enlaces antiguos, el rechazo de accesos de otros perfiles y la ausencia de gestión en la demo. Sin cambios de esquema ni de credenciales.
+
 ## Diseño móvil del piloto privado · 28 de diciembre de 2026
 
 **1.0.0-pilot.7** · Tres imágenes ilustrativas de IA comprimidas en WebP. El inicio prioriza el pedido en curso. Los cuatro atajos dejan el motivo editable, con acceso al catálogo completo y al service a domicilio. El GPS es opcional y el traslado mantiene origen y destino separados. El cliente puede comparar presupuestos por precio, demora y calificación.
