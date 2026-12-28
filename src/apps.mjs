@@ -14,15 +14,16 @@ export function canalApp(req,trial){
   return {cookieName:'__Host-dg-'+tipo,rol:perfiles[tipo].rol}
 }
 
-function manifiesto(tipo){
+function manifiesto(tipo,pilot=false){
   const {titulo,descripcion}=perfiles[tipo]
   const base='/'+tipo+'/'
-  return {id:base,name:'DaleGo '+titulo,short_name:'DaleGo '+titulo,
+  const name='DaleGo '+titulo+(pilot?' · Piloto':'')
+  return {id:base,name,short_name:pilot?'Piloto '+titulo:name,
     start_url:base,scope:base,lang:'es-AR',description:descripcion,display:'standalone',
     theme_color:'#10233c',background_color:'#f6f7f9',icons:[192,512].flatMap(lado=>
       ['any','maskable'].map(purpose=>({src:'/'+tipo+'-'+lado+'.png',sizes:lado+'x'+lado,type:'image/png',purpose})))}
 }
-export async function paginaApp(path,res){
+export async function paginaApp(path,res,pilot=false){
   const recurso=/^\/(cliente|conductor)(\/|\/manifest\.webmanifest)?$/.exec(path)
   const general=path==='/'||path==='/index.html'
   if(!general&&!recurso)return false
@@ -34,7 +35,7 @@ export async function paginaApp(path,res){
   }
   if(tipo&&recurso[2]==='/manifest.webmanifest'){
     res.writeHead(200,{'Content-Type':'application/manifest+json; charset=utf-8'})
-    res.end(JSON.stringify(manifiesto(tipo)))
+    res.end(JSON.stringify(manifiesto(tipo,pilot)))
     return true
   }
   // En la portada evitamos anunciar una tercera app con alcance sobre ambas.
@@ -42,7 +43,8 @@ export async function paginaApp(path,res){
   html=html.replace(/<link rel="apple-touch-icon"[^>]*>/g,'')
     .replace(/<link rel="manifest"[^>]*>/,tipo?
       '<link rel="apple-touch-icon" href="/'+tipo+'-192.png"><link rel="manifest" href="/'+tipo+'/manifest.webmanifest">':'')
-  if(tipo)html=html.replace(/<title>[^<]+<\/title>/,'<title>'+manifiesto(tipo).name+'</title>')
+  if(pilot&&!tipo)html=html.replace(/<title>[^<]+<\/title>/,'<title>DaleGo Piloto</title>')
+  if(tipo)html=html.replace(/<title>[^<]+<\/title>/,'<title>'+manifiesto(tipo,pilot).name+'</title>')
     .replace('href="/mark.svg" type="image/svg+xml"','href="/'+tipo+'-192.png" type="image/png"')
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
   res.end(html)

@@ -1,6 +1,7 @@
 import {randomBytes, scrypt, timingSafeEqual, createHash} from 'node:crypto'
 import {promisify} from 'node:util'
 import {ejemploDocumental,huellaDni} from './identidad.mjs'
+import {pilotAccountPaths,pilotAccount,prepareInvite,consumeInvite,newRecovery} from './acceso-piloto.mjs'
 import config from '../config/defaults.json' with {type:'json'}
 import {check, id, now, str, phone, SERVICES, VEHICLE_TYPES, TRANSPORTS, settingsOf, recordSettings, profileRow} from './util.mjs'
 
@@ -97,23 +98,43 @@ export async function state(db,user,demo){
   const needs_dni=user?.role==='driver'&&Boolean(await db.get('SELECT id FROM users WHERE id=? AND dni_hash IS NULL',user.id))
   return {user,demo,needs_dni,services:SERVICES,vehicle_types:VEHICLE_TYPES,transports:TRANSPORTS,settings,zones,profile,exemptions}
 }
-export async function auth({db,req,res,path,body,actors,secure,cookieName='sid'}){
-  let user=null, registration
+let active=0
+export async function auth(options){
+  const limited=options.pilot&&['/api/login','/api/register','/api/pilot/recover','/api/pilot/recovery-code'].includes(options.path)
+  if(limited){
+    check(active<2,'Reintentá en unos segundos.',429)
+    active++
+  }
+  try{return await account(options)}
+  finally{if(limited)active--}
+}
+async function account(options){
+  const {db,req,res,path,body,actors,secure,cookieName='sid',pilot,mail,rol}=options
+  if(pilot&&pilotAccountPaths.includes(path))return pilotAccount(options,{currentUser,hash,matches})
+  let user=null, registration, invitation, recovery, original
   if(path==='/api/demo'){
+    check(!pilot,'Perfil de práctica no disponible.',403)
     user=actors.get(body.as)
     check(user,'Perfil de práctica no disponible.',404)
   }else if(path==='/api/register'){
-    check(['provider','driver'].includes(body.role),'Rol no permitido.',403)
+    if(pilot)invitation=await prepareInvite(db,body,rol,mail)
+    else check(['provider','driver'].includes(body.role),'Rol no permitido.',403)
     const dniHash=body.role==='driver'?await huellaDni(body.dni):null
     registration=[body.role,str(body.name,2,80,'Nombre'),phone(body.phone),await hash(body.password),dniHash]
   }else if(path==='/api/login'){
     const record=await db.get('SELECT * FROM users WHERE phone=?',phone(body.phone))
     check(await matches(body.password,record?.password_hash),'Celular o contraseña incorrectos.',401)
+    if(pilot&&rol)check(record.role===rol,'Ingresá desde la aplicación que corresponda a tu cuenta.',403)
+    original=record.password_hash
     user={id:record.id,name:record.name,phone:record.phone,role:record.role}
   }
   const session=token()
   await db.transaction(async tx=>{
+    // La recuperación puede revocar la clave mientras se calcula scrypt.
+    if(pilot&&original)check(await tx.get('SELECT id FROM users WHERE id=? AND password_hash=?',user.id,original),
+      'La contraseña cambió. Ingresá nuevamente.',401)
     if(registration){
+      if(pilot)await consumeInvite(tx,invitation,body.role)
       check(!await tx.get('SELECT id FROM users WHERE phone=?',registration[2]),'El celular ya está registrado.',409)
       if(body.role==='provider'){
         const terms=await settingsOf(tx)
@@ -121,11 +142,12 @@ export async function auth({db,req,res,path,body,actors,secure,cookieName='sid'}
           'Revisá y aceptá las tarifas vigentes antes de registrarte.',409)
       }
       user=await insertUser(tx,...registration)
+      if(pilot)recovery=await newRecovery(tx,user.id,invitation.emailHash)
     }
     await tx.run('DELETE FROM sessions WHERE id=? OR expires_at<=?',sid(req,cookieName),now())
     if(user) await tx.run('INSERT INTO sessions(id,user_id,expires_at) VALUES (?,?,?)',
       digest(session),user.id,new Date(Date.now()+seconds*1000).toISOString())
   })
   res.setHeader('Set-Cookie',cookieName+'='+(user?session:'')+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+(user?seconds:0)+(secure?'; Secure':''))
-  return {user}
+  return {user,...recovery}
 }

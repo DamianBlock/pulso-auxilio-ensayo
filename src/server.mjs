@@ -7,6 +7,7 @@ import {readFile} from 'node:fs/promises'
 import {openDb} from './db.mjs'
 import {check} from './util.mjs'
 import {bootstrap, auth, state, currentUser} from './auth.mjs'
+import {pilotAccountPaths,pilotMail} from './acceso-piloto.mjs'
 import {management} from './management.mjs'
 import {jobsApi} from './jobs.mjs'
 import {createExample} from './example.mjs'
@@ -14,7 +15,7 @@ import {trialPool,trialQuotes} from './trial.mjs'
 import {consultas,purgarConsultas} from './consultas.mjs'
 
 const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',webmanifest:'application/manifest+json',png:'image/png'}
-const assets=new Set(['index.html','style.css','app.js','detail.js','panels.js','panels.css','auxilio.svg','mark.svg','manifest.webmanifest','sw.js','icons.js','icon-180.png','icon-192.png','icon-512.png',
+const assets=new Set(['index.html','style.css','app.js','acceso-piloto.js','detail.js','panels.js','panels.css','auxilio.svg','mark.svg','manifest.webmanifest','sw.js','icons.js','icon-180.png','icon-192.png','icon-512.png',
   'motivos.js','motivos.css','mapa.js','mapa.css','ubicacion.js','traslado.js','traslado.css','identidad.js','identidad.css','comparar.css','consultas.js','consultas.css',
   'instalar.js','instalar.css','cliente-192.png','cliente-512.png','conductor-192.png','conductor-512.png'])
 const accountPaths=['/api/login','/api/register','/api/demo','/api/logout']
@@ -81,7 +82,9 @@ function limiter(){
     check(++record.count<=cap,'Demasiados intentos. Reintentá en un minuto.',429)
   }
 }
-export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,example=false,listen=true,publicOrigin='',admin,production=false,trial=false,consultasSha256}={}){
+export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,example=false,listen=true,publicOrigin='',admin,production=false,trial=false,consultasSha256,pilot=false,mail=pilot?pilotMail():null}={}){
+  if(pilot)check(!trial&&!demo&&!example&&!admin&&publicOrigin.startsWith('https://')&&
+    (production||(!listen&&filename===':memory:'&&url==='')),'El piloto requiere un entorno separado, sin perfiles públicos.')
   check(!example || demo,'El ejemplo solo está disponible en la demo.')
   if(trial)check(demo&&example&&!production&&!url&&!admin&&(!filename||filename===':memory:')&&publicOrigin.startsWith('https://'),
     'El ensayo web requiere HTTPS y ejemplos aislados, sin base persistente ni administrador externo.')
@@ -125,7 +128,7 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
   const server=createServer({requestTimeout:20000,headersTimeout:10000},async (req,res)=>{
     protect(res,secure)
     let scope
-    if(trial){
+    if(trial||pilot){
       res.setHeader('X-Robots-Tag','noindex, nofollow, noarchive')
     }
     try{
@@ -133,11 +136,13 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
       const method=req.method,path=req.url.split('?')[0]
       check(['GET','POST'].includes(method),'Método no permitido.',405)
       if(path==='/healthz' && method==='GET'){
-        await base.get('SELECT 1 AS alive')
+        // El piloto valida PostgreSQL al arrancar. El chequeo recurrente de
+        // Render no debe impedir que Neon suspenda el cómputo sin actividad.
+        if(!pilot)await base.get('SELECT 1 AS alive')
         return send(res,{ok:true})
       }
       if(method==='GET' && !path.startsWith('/api/')){
-        if(trial&&await paginaApp(path,res))return
+        if((trial||pilot)&&await paginaApp(path,res,pilot))return
         const file=path==='/'?'index.html':path.slice(1)
         check(assets.has(file),'Recurso inexistente.',404)
         const content=await readFile(new URL('../public/'+file,import.meta.url))
@@ -151,16 +156,17 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
         if(trial)check(!['/api/register','/api/login'].includes(path),'Usá los perfiles ficticios en la demo.',403)
         const ip=req.socket.remoteAddress
         limit('post'+ip,160)
-        if(['/api/register','/api/login'].includes(path)) limit('auth'+ip,16)
+        if(['/api/register','/api/login'].includes(path)||(pilot&&pilotAccountPaths.includes(path))) limit('auth'+ip,16)
         body=await parse(req)
       }
       if(trial&&path==='/api/state'&&method==='GET')limit('state'+req.socket.remoteAddress,300)
-      const {cookieName,rol}=canalApp(req,trial)
+      const {cookieName,rol=pilot?'admin':undefined}=canalApp(req,trial||pilot)
       scope=trial?await pool.acquire(req,res,path):local
       const {db,actors,examples}=scope
-      if(method==='POST'&&accountPaths.includes(path)){
+      if(method==='POST'&&(accountPaths.includes(path)||(pilot&&pilotAccountPaths.includes(path)))){
+        if(pilot)check(path!=='/api/demo','No hay perfiles de práctica en el piloto.',403)
         if(rol&&path==='/api/demo')check(actors.get(body.as)?.role===rol,'Perfil no disponible para esta app.',403)
-        const response=await auth({db,path,body,actors,secure,req,res,cookieName})
+        const response=await auth({db,path,body,actors,secure,req,res,cookieName,pilot,mail,rol})
         if(!trial)sessions.clear(req,res)
         return send(res,response)
       }
@@ -186,6 +192,7 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
         }
         if(path==='/api/state'&&method==='GET'){
           const view=await state(tx,user,demo)
+          if(pilot){view.pilot=true;view.pilotMail=!!mail}
           if(trial)view.trial=true
           if(examples){
             view.example_job_id=examples.car
@@ -198,7 +205,7 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
         if(trial&&method==='POST'&&path==='/api/jobs'&&body.simulate===true){
           ctx.onCreated=id=>trialQuotes(tx,actors,id,body.service.trim())
         }
-        const result=(await management(ctx))??(await jobsApi(ctx))
+        const result=(await management(pilot&&path==='/api/profile'?{...ctx,trial:true}:ctx))??(await jobsApi(ctx))
         check(result!==undefined,'Ruta inexistente.',404)
         return result
       }
