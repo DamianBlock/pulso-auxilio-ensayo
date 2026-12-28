@@ -47,11 +47,16 @@ async function updateProfile(db,user,b,trial){
     str(b.bio??'',0,400,'Descripción'),approved,vehicleTypes,transport,documentation)
   return {ok:true,approved}
 }
-async function providerApi({db,user,path,method,body:b,trial}){
+async function providerApi({db,user,path,method,body:b,trial,pilot}){
   check(user.role==='provider','Solo para prestadores.',403)
   if(path==='/api/profile'&&method==='POST') return updateProfile(db,user,b,trial)
   if(path==='/api/account'&&method==='GET'){
-    const ledger=await db.all('SELECT * FROM ledger WHERE provider_id=? ORDER BY created_at DESC',user.id)
+    // Para el resumen del prestador se usa el importe contratado, incluso si
+    // cambió la comisión o si el trabajo estaba exento. No sumar los pagos.
+    const ledger=await db.all(pilot?`SELECT l.*,c.total FROM ledger l
+      LEFT JOIN contracts c ON l.kind='charge' AND c.job_id=l.job_id AND c.provider_id=l.provider_id
+      WHERE l.provider_id=? ORDER BY l.created_at DESC`:
+      'SELECT * FROM ledger WHERE provider_id=? ORDER BY created_at DESC',user.id)
     const exemptions=await db.all(`SELECT e.*,u.name AS driver_name FROM exemptions e
       JOIN users u ON u.id=e.driver_id WHERE e.provider_id=? ORDER BY e.created_at DESC`,user.id)
     const signup=await db.get('SELECT terms,created_at FROM subscriptions WHERE provider_id=?',user.id)

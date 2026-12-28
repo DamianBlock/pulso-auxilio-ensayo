@@ -15,10 +15,11 @@ import {createExample} from './example.mjs'
 import {trialPool,trialQuotes} from './trial.mjs'
 import {consultas,purgarConsultas} from './consultas.mjs'
 
-const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',webmanifest:'application/manifest+json',png:'image/png'}
+const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',webmanifest:'application/manifest+json',png:'image/png',webp:'image/webp'}
 const assets=new Set(['index.html','style.css','app.js','acceso-piloto.js','detail.js','panels.js','panels.css','auxilio.svg','mark.svg','manifest.webmanifest','sw.js','icons.js','icon-180.png','icon-192.png','icon-512.png',
   'motivos.js','motivos.css','mapa.js','mapa.css','ubicacion.js','traslado.js','traslado.css','identidad.js','identidad.css','comparar.css','consultas.js','consultas.css',
-  'instalar.js','instalar.css','cliente-192.png','cliente-512.png','conductor-192.png','conductor-512.png'])
+  'instalar.js','instalar.css','cliente-192.png','cliente-512.png','conductor-192.png','conductor-512.png',
+  'inicio-piloto.js','piloto.css','mecanica-v1.webp','grua-v1.webp','moto-v1.webp'])
 const accountPaths=['/api/login','/api/register','/api/demo','/api/logout']
 function protect(res,secure){
   res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://photon.komoot.io https://router.project-osrm.org")
@@ -148,7 +149,9 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
         check(assets.has(file),'Recurso inexistente.',404)
         const content=await readFile(new URL('../public/'+file,import.meta.url))
         const mime=types[file.split('.').at(-1)]
-        res.writeHead(200,{'Content-Type':mime==='image/png'?mime:mime+'; charset=utf-8'})
+        // Solo las fotos públicas con versión se reutilizan al volver al inicio.
+        if(mime==='image/webp')res.setHeader('Cache-Control','public, max-age=2592000, immutable')
+        res.writeHead(200,{'Content-Type':['image/png','image/webp'].includes(mime)?mime:mime+'; charset=utf-8'})
         return res.end(content)
       }
       let body={}
@@ -216,7 +219,7 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
           return view
         }
         check(user,'Ingresá para continuar.',401)
-        const ctx={db:tx,method,path,user,body,trial,demoActors:trial?actors:null}
+        const ctx={db:tx,method,path,user,body,trial,pilot,demoActors:trial?actors:null}
         if(trial&&method==='POST'&&path==='/api/jobs'&&body.simulate===true){
           ctx.onCreated=id=>trialQuotes(tx,actors,id,body.service.trim())
         }

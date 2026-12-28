@@ -43,6 +43,8 @@ export async function paginaApp(path,res,pilot=false){
   html=html.replace(/<link rel="apple-touch-icon"[^>]*>/g,'')
     .replace(/<link rel="manifest"[^>]*>/,tipo?
       '<link rel="apple-touch-icon" href="/'+tipo+'-192.png"><link rel="manifest" href="/'+tipo+'/manifest.webmanifest">':'')
+  if(pilot)html=html.replace('</head>','<link rel="stylesheet" href="/piloto.css">\n</head>')
+    .replace('<body>','<body class="piloto">')
   if(pilot&&!tipo)html=html.replace(/<title>[^<]+<\/title>/,'<title>DaleGo Piloto</title>')
   if(tipo)html=html.replace(/<title>[^<]+<\/title>/,'<title>'+manifiesto(tipo,pilot).name+'</title>')
     .replace('href="/mark.svg" type="image/svg+xml"','href="/'+tipo+'-192.png" type="image/png"')
