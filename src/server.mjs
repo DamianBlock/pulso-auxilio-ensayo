@@ -5,7 +5,7 @@ import {canalApp,paginaApp} from './apps.mjs'
 import {once} from 'node:events'
 import {readFile} from 'node:fs/promises'
 import {openDb} from './db.mjs'
-import {check} from './util.mjs'
+import {check,SERVICES} from './util.mjs'
 import {bootstrap, auth, state, currentUser} from './auth.mjs'
 import {pilotAccountPaths,pilotMail} from './acceso-piloto.mjs'
 import {lastChoice,legalState,requireAcceptance,recordConsent,changeMarketing} from './consentimiento.mjs'
@@ -17,6 +17,8 @@ import {consultas,purgarConsultas} from './consultas.mjs'
 
 const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',webmanifest:'application/manifest+json',png:'image/png',webp:'image/webp'}
 const assets=new Set(['index.html','style.css','app.js','acceso-piloto.js','detail.js','panels.js','panels.css','auxilio.svg','mark.svg','manifest.webmanifest','sw.js','icons.js','icon-180.png','icon-192.png','icon-512.png',
+  ...Object.keys(SERVICES).map(key=>key+'-mini-v1.webp'),
+  ...Object.keys(SERVICES).filter(key=>!['tow','maintenance'].includes(key)).map(key=>key+'-v1.webp'),
   'motivos.js','motivos.css','mapa.js','mapa.css','ubicacion.js','traslado.js','traslado.css','identidad.js','identidad.css','comparar.css','consultas.js','consultas.css',
   'instalar.js','instalar.css','cliente-192.png','cliente-512.png','conductor-192.png','conductor-512.png',
   'inicio-piloto.js','piloto.css','mecanica-v1.webp','grua-v1.webp','moto-v1.webp','moto-ruta-v1.webp','moto-service-v1.webp'])
