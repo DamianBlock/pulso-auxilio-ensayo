@@ -1,11 +1,13 @@
 {
-  "name":"dalego",
-  "version":"1.0.0-pilot.4",
+  "name":"dalego-piloto",
+  "version":"1.0.0-pilot.5",
+  "dependencies":{"pg":"8.16.3"},
   "private":true,
   "type":"module",
   "engines":{"node":">=24.15.0"},
   "scripts":{
-    "start":"node --env-file-if-exists=.env src/server.mjs",
+    "start":"node src/piloto.mjs",
+    "local":"node --env-file-if-exists=.env src/server.mjs",
     "demo":"node src/server.mjs --demo",
     "ejemplo":"node src/server.mjs --demo --example",
     "ensayo":"node src/cloud.mjs",

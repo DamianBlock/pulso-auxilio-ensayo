@@ -1,13 +1,16 @@
 services:
   - type: web
-    name: pulso-auxilio-ensayo
+    name: dalego-piloto
     runtime: node
     plan: free
     region: virginia
+    branch: dalego-piloto
     autoDeployTrigger: "off"
-    buildCommand: npm run check && npm test
-    startCommand: npm run ensayo
+    buildCommand: npm install --ignore-scripts --no-audit --no-fund && npm run check && npm test
+    startCommand: npm start
     healthCheckPath: /healthz
     envVars:
       - key: NODE_VERSION
         value: "24.15.0"
+      - key: DATABASE_URL
+        sync: false
