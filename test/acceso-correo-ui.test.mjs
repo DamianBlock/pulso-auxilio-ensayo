@@ -81,6 +81,15 @@ function vista(t,modo,tipoApp='cliente',pilotMail=true){
   return ui
 }
 
+for(const modo of ['register','recuperar','vincular']){
+  test(modo+' informa el uso de Brevo y el vencimiento antes de solicitar el código',t=>{
+    const {html}=vista(t,modo)
+    assert.match(html,/Brevo.*8 dígitos.*10 minutos.*No lo compartas\.<\/small>/)
+    assert.doesNotMatch(html,/Resend/i)
+    if(modo==='register')assert.match(html,/Brevo recibe tu dirección y el mensaje con el código/)
+  })
+}
+
 test('recuperación por correo desde el ingreso de Gestión, sin celular y con ojo en la clave nueva',async t=>{
   const ui=vista(t,'login','')
   assert.doesNotMatch(ui.html,/data-act="register"/)
@@ -203,5 +212,5 @@ test('sin correo se explica el respaldo manual y no se ofrece el envío',t=>{
   const sinCorreo=vista(t,'recuperar','cliente',false)
   assert.match(sinCorreo.html,/no está habilitado/)
   assert.match(sinCorreo.html,/name="recovery"/)
-  assert.doesNotMatch(sinCorreo.html,/name="email"|name="pin"|data-correo/)
+  assert.doesNotMatch(sinCorreo.html,/name="email"|name="pin"|data-correo|Brevo/)
 })

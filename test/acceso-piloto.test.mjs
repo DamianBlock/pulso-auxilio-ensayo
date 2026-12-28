@@ -128,18 +128,98 @@ test('recuperación privada por cuenta, rota el código y cierra las sesiones de
   await a('/api/login',{phone,password},401)
   assert.equal((await a('/api/login',{phone,password:next.password})).user.id,first.user.id)
 })
+test('el correo se habilita solo con la pareja exclusiva de variables de DaleGo',async t=>{
+  const key=token(),from='prueba@example.invalid'
+  assert.equal(pilotMail({RESEND_API_KEY:key,PILOT_MAIL_FROM:from,BREVO_API_KEY:key,BREVO_FROM:from}),null)
+  assert.throws(()=>pilotMail({DALEGO_BREVO_API_KEY:key}))
+  assert.throws(()=>pilotMail({DALEGO_BREVO_API_KEY:key,DALEGO_BREVO_FROM:'inválido'}))
+  assert.throws(()=>pilotMail({DALEGO_BREVO_API_KEY:key+'\n',DALEGO_BREVO_FROM:from}))
+  const app=await start({pilot:true,publicOrigin:'https://piloto.invalid',filename:':memory:',url:'',listen:false})
+  t.after(()=>app.close())
+  const res=await inProcess(app.server,new URL('http://127.0.0.1/api/state'),{
+    method:'GET',headers:{Host:'piloto.invalid',Origin:'https://piloto.invalid','X-DaleGo-App':'cliente'}})
+  assert.equal((await res.json()).pilotMail,false)
+})
+
+test('Brevo separa los tres propósitos y no envía otros datos de la cuenta',async()=>{
+  const key=token(),from='piloto@example.invalid',recipient='prueba@example.invalid'
+  const outgoing=[]
+  const send=pilotMail({DALEGO_BREVO_API_KEY:key,DALEGO_BREVO_FROM:from},async(url,opts)=>{
+    outgoing.push({url,opts})
+    return Response.json({messageId:'<prueba>'},{status:201})
+  })
+  for(const [purpose,tag,pattern] of [[undefined,'alta',/Verificá/],['link','vinculacion',/Vinculá/],['reset','recuperacion',/Recuperá/]]){
+    await send(recipient,'12345678',purpose)
+    const {url,opts}=outgoing.pop(),body=JSON.parse(opts.body)
+    assert.equal(url,'https://api.brevo.com/v3/smtp/email')
+    assert.equal(opts.method,'POST')
+    assert.equal(opts.redirect,'error')
+    assert.ok(opts.signal instanceof AbortSignal)
+    assert.equal(opts.headers['api-key'],key)
+    assert.equal(opts.headers['Content-Type'],'application/json')
+    assert.deepEqual(Object.keys(body).sort(),['sender','subject','tags','textContent','to'])
+    assert.deepEqual(body.sender,{name:'DaleGo Piloto',email:from})
+    assert.deepEqual(body.to,[{email:recipient}])
+    assert.deepEqual(body.tags,['dalego-piloto-'+tag])
+    assert.match(body.subject,pattern)
+    assert.doesNotMatch(body.subject,/12345678/)
+    assert.match(body.textContent,/12345678.*10 minutos/)
+    assert.ok(!opts.body.includes(key))
+  }
+  await assert.rejects(send('no es una casilla','12345678'))
+  await assert.rejects(send(recipient,'12345678','publicidad'))
+  await assert.rejects(send(recipient,'1234'))
+  assert.equal(outgoing.length,0)
+})
+
+test('Brevo no reintenta ni expone errores, credenciales o PIN ante rechazos y respuestas incompletas',async()=>{
+  for(const status of [200,201,401,403,429,500,0]){
+    let calls=0
+    const send=pilotMail({DALEGO_BREVO_API_KEY:token(),DALEGO_BREVO_FROM:'piloto@example.invalid'},async()=>{
+      calls++
+      if(!status)throw new DOMException('datos privados','TimeoutError')
+      return Response.json({message:'datos privados'},{status})
+    })
+    await assert.rejects(send('prueba@example.invalid','12345678'),{message:'Correo no disponible.'})
+    assert.equal(calls,1)
+  }
+})
+
+test('Brevo simulado permite alta y recuperación sin invitación, invalida la sesión y admite la clave nueva',async t=>{
+  const inbox=[]
+  const send=pilotMail({DALEGO_BREVO_API_KEY:token(),DALEGO_BREVO_FROM:'piloto@example.invalid'},async(_,opts)=>{
+    inbox.push(JSON.parse(opts.body))
+    return Response.json({messageId:'<prueba>'},{status:201})
+  })
+  const {browser,legal}=await pilot(t,send)
+  const client=browser('cliente'),other=browser('cliente')
+  const start={role:driver.role,email:'persona@example.invalid',phone:driver.phone}
+  await client('/api/pilot/email',start)
+  const pin=inbox[0].textContent.match(/\d{8}/)[0]
+  await client('/api/register',{...driver,...start,pin,legal})
+  const {email,phone}=start,password=token()
+  await other('/api/pilot/recovery-email',{email})
+  assert.equal(inbox.length,2)
+  assert.deepEqual(inbox[1].tags,['dalego-piloto-recuperacion'])
+  const recovery={email,pin:inbox[1].textContent.match(/\d{8}/)[0],password}
+  await other('/api/pilot/recover-email',recovery)
+  await other('/api/pilot/recover-email',recovery,403)
+  assert.ok(!(await client('/api/state')).user)
+  assert.equal((await other('/api/login',{phone,password})).user.role,driver.role)
+})
+
 test('correo desactivado por defecto y verificación simulada ligada al alta, con vencimiento y límite de intentos',async t=>{
   const {browser:offline}=await pilot(t)
   await offline('cliente')('/api/pilot/email',{},403)
   assert.equal(pilotMail({}),null)
-  assert.throws(()=>pilotMail({PILOT_MAIL_FROM:'prueba@example.invalid'}))
+  assert.throws(()=>pilotMail({DALEGO_BREVO_FROM:'prueba@example.invalid'}))
   const inbox=[]
-  const send=pilotMail({RESEND_API_KEY:token(),PILOT_MAIL_FROM:'prueba@example.invalid'},async(url,options)=>{
-    assert.equal(url,'https://api.resend.com/emails')
+  const send=pilotMail({DALEGO_BREVO_API_KEY:token(),DALEGO_BREVO_FROM:'prueba@example.invalid'},async(url,options)=>{
+    assert.equal(url,'https://api.brevo.com/v3/smtp/email')
     const letter=JSON.parse(options.body)
-    assert.deepEqual(letter.to,['cliente@example.invalid'])
-    inbox.push(letter.text.match(/\d{8}/)[0])
-    return {ok:true}
+    assert.deepEqual(letter.to,[{email:'cliente@example.invalid'}])
+    inbox.push(letter.textContent.match(/\d{8}/)[0])
+    return Response.json({messageId:'<prueba>'},{status:201})
   })
   const {browser,seed,db,legal}=await pilot(t,send)
   const client=browser('cliente')
