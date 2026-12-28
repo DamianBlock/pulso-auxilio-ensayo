@@ -1,5 +1,17 @@
 # Estado de DaleGo
 
+## Acceso y aplicación de Gestión · 28 de diciembre de 2026
+
+**1.0.0-pilot.10** · Cliente y Conductor ofrecen Registrarme. Con el envío habilitado, el alta exige un código por correo y los acuerdos del perfil. Cada correo verificado corresponde a una sola cuenta. El prestador debe completar su ficha y recibir aprobación. El alta del único titular de Gestión sigue protegida con una invitación privada. Los textos actualizados se vuelven a presentar a las cuentas anteriores.
+
+La recuperación con correo verificado usa un código de ocho dígitos por diez minutos y hasta cinco intentos. Al cambiar la contraseña se invalidan las sesiones y el respaldo anterior. Para vincular un correo a una cuenta previa, ingresá, tocá tu inicial y elegí «Vincular correo de recuperación». Los códigos pendientes de vinculación y recuperación se pierden si se reinicia la instancia. Las contraseñas tienen un control para mostrarlas u ocultarlas.
+
+Para activar el correo, configurá juntas RESEND_API_KEY y PILOT_MAIL_FROM en el entorno del servidor. Usá una clave exclusiva de envío y un remitente del dominio verificado. Sin ambas variables se mantienen las invitaciones y los códigos de respaldo. La configuración parcial impide iniciar. Nunca guardes la clave en el repositorio.
+
+Gestión tiene manifiesto e íconos propios en /gestion/ y ofrece instalación cuando el navegador la admite. Requiere conexión y sesión de administración. No se agregó un enlace público de gestión ni se cambiaron los esquemas.
+
+Se ejecutaron npm run check y npm test con Node 24.15.0, SQLite descartable y correo simulado. Pasaron las 201 pruebas, sin omisiones. Se comprobó el rechazo de códigos erróneos, vencidos y de otro perfil, la revocación de sesiones, el alta sin invitación con PIN y el bloqueo de administración pública. Pendientes la entrega a una casilla real y la instalación en un dispositivo físico.
+
 ## Fotos de los 12 servicios · 28 de diciembre de 2026
 
 **1.0.0-pilot.9** · Diez imágenes ilustrativas nuevas generadas con IA y doce miniaturas WebP. Se conservan las imágenes de grúa y service en moto. Las miniaturas suman 155.938 bytes y usan carga diferida. La portada permite ver el catálogo sin iniciar sesión, sin mostrar tarifas ni el ingreso de administración. Cada foto abre el servicio en Cliente y la selección se conserva al ingresar y al pasar por los acuerdos. El pedido todavía requiere completar el formulario y confirmar el envío.
