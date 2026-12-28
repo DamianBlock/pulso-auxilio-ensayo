@@ -97,7 +97,8 @@ export function accesoPiloto({modo,tipoApp,api,signedIn,dialog,state,toast,esc,m
   const emailField=`<label>${byMail?'Correo verificado de tu cuenta':'Tu correo electrónico'}<input name="email" type="email" required maxlength="254" autocomplete="email" autocapitalize="none" spellcheck="false"></label>`
   const pinField=`<label>Código del correo<input class="dg-pin" name="pin" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{8}" maxlength="8" placeholder="8 dígitos"></label>`
   const notice='<p class="dg-codigo" role="status" data-aviso-correo></p>'
-  const mailFields=`${emailField}<small>Usá una casilla propia. Resend te enviará un código de 8 dígitos válido por 10 minutos. También podrás recuperar tu contraseña con ese correo.</small>
+  const mailInfo='<small>DaleGo usa Brevo para enviarte un código de 8 dígitos. Vence en 10 minutos. No lo compartas.</small>'
+  const mailFields=`${emailField}<small>Usá una casilla propia. Te servirá para recuperar la contraseña.</small>${mailInfo}
     <button type="button" class="btn secondary" data-correo>Enviarme el código por correo</button>
     ${notice}${pinField}`
   const identity=signup?`<p>Usá un nombre y un celular ficticios. Recordá el número para ingresar.${provider?' Para recibir pedidos tenés que completar tu ficha y esperar la aprobación.':''}</p>
@@ -108,7 +109,7 @@ export function accesoPiloto({modo,tipoApp,api,signedIn,dialog,state,toast,esc,m
     <small>Si todavía podés entrar, tocá tu inicial y elegí «Generar código de respaldo».</small>`:''
   const credentials=emailStep?`
     <p>${link?'Confirmá tu contraseña actual y verificá una casilla propia para poder recuperar el acceso.':'Ingresá el correo que verificaste para este perfil. Si todavía no vinculaste uno, usá tu código de respaldo.'}</p>
-    ${emailField}${link?password('Contraseña actual',true):''}
+    ${emailField}${mailInfo}${link?password('Contraseña actual',true):''}
     ${notice}
     <fieldset class="stack dg-paso" data-paso hidden disabled>
       <legend>Verificación por correo</legend>
