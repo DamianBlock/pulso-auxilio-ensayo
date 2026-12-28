@@ -125,8 +125,9 @@ test('el piloto sirve imágenes WebP livianas y mantiene privadas las cuentas',a
     assert.equal((await get(ruta)).status,404,ruta)
   }
   assert.equal((await get('/api/account')).status,401)
-  const panel=await get('/gestion/')
+  const panel=await get('/admin')
   assert.equal(panel.status,200)
+  assert.equal(panel.headers.get('location'),null)
   assert.match(panel.headers.get('x-robots-tag'),/noindex/)
   assert.match(panel.headers.get('cache-control'),/no-store/)
   const html=await panel.text()
@@ -134,10 +135,13 @@ test('el piloto sirve imágenes WebP livianas y mantiene privadas las cuentas',a
   assert.match(html,/rel="manifest" href="\/gestion\/manifest\.webmanifest"/)
   assert.match(html,/rel="apple-touch-icon" href="\/gestion-192\.png"/)
   assert.doesNotMatch(html,/Invitar al piloto|Prestadores pendientes/)
-  const redirect=await get('/gestion')
-  assert.equal(redirect.status,308)
-  assert.equal(redirect.headers.get('location'),'/gestion/')
-  for(const path of ['/gestion/manifest.webmanifest/','/admin/manifest.webmanifest','/gestion/admin','/gestion//','/gestion/api/state']){
+  for(const path of ['/gestion','/gestion/','/admin/','/gestion/?next=https://ejemplo.invalid']){
+    const redirect=await get(path)
+    assert.equal(redirect.status,308)
+    assert.equal(redirect.headers.get('location'),'/admin')
+    assert.equal(redirect.headers.get('set-cookie'),null)
+  }
+  for(const path of ['/gestion/manifest.webmanifest/','/admin/manifest.webmanifest','/gestion/admin','/gestion//','/gestion/api/state','/admin//','/admin/api/state','/administrador','/Admin']){
     assert.equal((await get(path)).status,404)
   }
   assert.equal((await get('/api/admin/consultas')).status,401)
@@ -151,7 +155,7 @@ test('Gestión tiene instalación propia y no habilita un canal de datos de admi
     method:'GET',headers:{Host:'piloto.invalid',Origin:publicOrigin,...headers},signal:AbortSignal.timeout(10000)
   })
   for(const path of ['/','/index.html','/cliente/','/conductor/']){
-    assert.doesNotMatch(await (await get(path)).text(),/gestion|Gestión/)
+    assert.doesNotMatch(await (await get(path)).text(),/gestion|Gestión|\/admin/)
   }
   const res=await get('/gestion/manifest.webmanifest')
   assert.equal(res.status,200)
@@ -160,7 +164,8 @@ test('Gestión tiene instalación propia y no habilita un canal de datos de admi
   assert.equal(res.headers.get('set-cookie'),null)
   const manifest=await res.json()
   assert.equal(manifest.short_name,'DaleGo Gestión')
-  for(const key of ['id','scope','start_url'])assert.equal(manifest[key],'/gestion/')
+  assert.equal(manifest.id,'/gestion/')
+  for(const key of ['scope','start_url'])assert.equal(manifest[key],'/admin')
   assert.equal(manifest.display,'standalone')
   for(const size of [192,512]){
     const imagenes=manifest.icons.filter(i=>i.sizes===size+'x'+size)
@@ -174,13 +179,14 @@ test('Gestión tiene instalación propia y no habilita un canal de datos de admi
     assert.equal(png.readUInt32BE(20),size)
   }
   assert.equal((await get('/api/state',{'X-DaleGo-App':'gestion'})).status,403)
+  assert.equal((await get('/api/state',{'X-DaleGo-App':'admin'})).status,403)
   assert.equal((await get('/api/admin')).status,401)
 })
 
 test('la demo independiente no tiene una página ni un manifiesto de gestión del piloto',async t=>{
   const app=await start({demo:true,trial:true,example:true,publicOrigin:'https://demo.invalid',filename:':memory:',url:'',listen:false})
   t.after(()=>app.close())
-  for(const path of ['/gestion','/gestion/','/gestion/manifest.webmanifest']){
+  for(const path of ['/admin','/admin/','/gestion','/gestion/','/gestion/manifest.webmanifest']){
     const res=await inProcess(app.server,new URL(path,'http://127.0.0.1'),{
       method:'GET',headers:{Host:'demo.invalid'},signal:AbortSignal.timeout(10000)
     })

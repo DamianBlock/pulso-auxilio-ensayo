@@ -15,7 +15,7 @@ function objetivo(props={}){
   }
 }
 function ventana(tipo='cliente',modo='web'){
-  const win=objetivo({location:{pathname:'/'+tipo+'/'},
+  const win=objetivo({location:{pathname:tipo==='gestion'?'/admin':'/'+tipo+'/'},
     navigator:{standalone:modo==='ios'},matchMedia:()=>({matches:modo==='instalada'})})
   iniciarInstalacion(win)
   iniciarInstalacion(win)
@@ -70,18 +70,20 @@ test('sin conexión se reintenta Gestión sin conservar datos privados ni interc
     URL,Response,fetch:async()=>{throw Error('Sin red')}
   })
   eventos.fetch({request:{mode:'same-origin',url:'https://piloto.invalid/api/admin'},respondWith(){assert.fail()}})
-  let respuesta
-  eventos.fetch({request:{mode:'navigate',url:'https://piloto.invalid/gestion/?origen=prueba'},respondWith:res=>{respuesta=res}})
-  const res=await respuesta
-  assert.equal(res.status,503)
-  assert.equal(res.headers.get('cache-control'),'no-store')
-  const html=await res.text()
-  assert.match(html,/href="\/gestion\/"/)
-  assert.doesNotMatch(html,/origen=prueba|pedidos/)
+  for(const ruta of ['/admin','/admin/','/gestion','/gestion/']){
+    let respuesta
+    eventos.fetch({request:{mode:'navigate',url:'https://piloto.invalid'+ruta+'?origen=prueba'},respondWith:res=>{respuesta=res}})
+    const res=await respuesta
+    assert.equal(res.status,503)
+    assert.equal(res.headers.get('cache-control'),'no-store')
+    const html=await res.text()
+    assert.match(html,/href="\/admin"/)
+    assert.doesNotMatch(html,/origen=prueba|pedidos/)
+  }
 })
 
 test('abrir Gestión ofrece instalar junto al ingreso sin crear una sesión ni pedir datos del panel',async t=>{
-  const location={pathname:'/gestion/',hash:'#overview'}
+  const location={pathname:'/admin',hash:'#overview'}
   const window=objetivo({location}),main={querySelector:()=>null},head={}
   const modal=objetivo({close(){}})
   const nodos={'#main':main,'#head':head,'#modal':modal}
