@@ -59,6 +59,11 @@ export function conectarUbicacion(form,draft,zones,{mapFactory=montarMapa,revers
   const updateButton=value=>{
     if(label)label.textContent=value?'Detener GPS':'Usar GPS en vivo'
     button?.setAttribute?.('aria-pressed',String(value))
+    const rapido=form.querySelector('[data-gps-rapido]')
+    if(rapido){
+      rapido.textContent=value?'Detener GPS':'Usar mi GPS'
+      form.querySelector('[data-act="gps-inicio"]')?.setAttribute?.('aria-pressed',String(value))
+    }
   }
   function stop(){
     const current=watch

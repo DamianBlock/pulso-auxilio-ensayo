@@ -84,3 +84,45 @@
   .comparar-nombre h3,.comparar-cancelar small{flex-basis:115px}
   .comparar-orden [role=group]{gap:1px}
 }
+
+/* Piloto privado. Los importes secundarios conservan el valor al plegarse. */
+.dg-cotizar .pa-form{gap:13px}
+.dg-cotizar .pa-flex{gap:8px}
+.dg-cotizar-ruta,.dg-cotizar-importes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dg-cotizar-ruta{background:#edf2f7;border-radius:13px;padding:12px}
+.dg-cotizar-ruta div+div{border-left:1px solid #c6d4e1;padding-left:12px}
+.dg-cotizar-ruta dd{font-weight:700}
+.dg-cotizar-importes .pa-field{align-content:end}
+.dg-cotizar-importes .pa-field:last-child:nth-child(odd){grid-column:1/-1}
+.dg-cotizar-mas{border-block:1px solid var(--pa-line)}
+.dg-cotizar-mas summary{color:#254d68;font-size:.92rem}
+.dg-cotizar-mas[open]{padding-bottom:15px}
+.dg-cotizar .pa-field textarea{min-height:68px}
+.dg-cotizar [data-pa-estimate]{padding:15px;border-radius:15px}
+.dg-cotizar .pa-tally div{flex-wrap:wrap;gap:2px 8px}
+.dg-cotizar .pa-tally dd{margin-left:auto;color:white}
+.dg-cotizar .pa-tally div:first-child :is(dd,dt){font-weight:750}
+.dg-cotizar .pa-tally div:first-child dt{font-size:.98rem;color:white}
+.dg-cotizar .pa-tally div:first-child dd{color:var(--pa-lime)}
+.dg-cotizar .pa-action{width:100%;min-height:50px;font-size:1rem}
+.dg-cotizar .pa-action+small{text-align:center}
+.dg-comparar .comparar-orden [role=group]{grid-template-columns:1.15fr 1fr 1.2fr}
+.dg-comparar .comparar-orden button{font-size:.81rem;padding:9px 2px}
+.dg-comparar .comparar-orden button strong{display:block;font-size:.92rem;margin-top:4px;letter-spacing:-.025em}
+.dg-comparar .comparar-orden button[aria-pressed=true] span{color:#fff}
+.dg-comparar .comparar-diferencia{background:#f2f7ea;padding:10px 12px;border-radius:12px;font-size:.89rem}
+.dg-comparar .comparar-ventajas{gap:4px}
+.dg-comparar .comparar-ventajas .badge{font-size:.77rem}
+.dg-comparar .comparar-nombre .price{font-weight:750;font-size:1.4rem}
+.dg-comparar .comparar-datos{border-top:1px solid var(--line);padding-top:10px;gap:7px 12px}
+.dg-comparar .comparar-datos .inline:first-child{font-size:1rem}
+.dg-habilitado{display:flex;gap:5px;align-items:center;color:var(--green);font-size:.82rem}
+.dg-habilitado svg{flex-shrink:0}
+.dg-comparar .comparar-revisar summary{background:var(--ink);color:#fff}
+.dg-comparar .comparar-revisar summary svg{color:var(--lime)}
+.dg-comparar .comparar-revisar summary:hover{background:#23435f}
+@media(max-width:375px){
+  .dg-cotizar .dg-cotizar-importes{grid-template-columns:minmax(0,1fr)}
+  .dg-comparar .comparar-orden button{font-size:.77rem}
+  .dg-comparar .comparar-orden button strong{font-size:.83rem}
+}

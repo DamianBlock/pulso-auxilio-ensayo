@@ -119,6 +119,16 @@ export function detail(ctx,data){
   const lowest=best(available,q=>q.total,Math.min)
   const fastest=best(available,q=>q.eta_min,Math.min)
   const highest=best(available.filter(q=>puntaje(q)>0),puntaje,Math.max)
+  // Cada cifra corresponde al mejor valor disponible de ese criterio. No
+  // combinamos todas las ventajas en una supuesta oferta única.
+  function sortLabel(key,label){
+    if(!state.pilot)return label
+    const first=available.reduce((a,b)=>criterios[key](a,b)<=0?a:b)
+    const rating=puntaje(first)
+    const value=key==='precio'?money(first.total):key==='llegada'?first.eta_min+' min':
+      rating?rating.toLocaleString('es-AR',{minimumFractionDigits:1})+' / 5':'Sin datos'
+    return `<span>${label}</span><strong>${e(value)}</strong>`
+  }
   function difference(){
     const cheapest=available.reduce((a,b)=>porPrecio(a,b)<=0?a:b)
     const quickest=available.reduce((a,b)=>porLlegada(a,b)<=0?a:b)
@@ -129,7 +139,7 @@ export function detail(ctx,data){
   }
   const sortTools=compare?`<div class="comparar-orden">${difference()}
       <div role="group" aria-label="Ordenar propuestas por">
-        ${Object.entries(ordenarPor).map(([key,label])=>`<button type="button" data-act="ordenar-propuestas" data-orden="${key}" aria-pressed="${key===order}" aria-controls="presupuestos">${label}</button>`).join('')}
+        ${Object.entries(ordenarPor).map(([key,label])=>`<button type="button" data-act="ordenar-propuestas" data-orden="${key}" aria-pressed="${key===order}" aria-controls="presupuestos">${sortLabel(key,label)}</button>`).join('')}
       </div>
       <small data-leyenda role="status">${leyendas[order]}</small>
     </div>`:''
@@ -168,6 +178,7 @@ export function detail(ctx,data){
   function proposal(q){
     const transport=state.transports?.[q.transport]
     const unavailable=driver&&open&&q.can_accept===0
+    const enabled=state.pilot&&driver&&open&&q.can_accept===1
     const canChoose=driver&&open&&!unavailable
     const arrival=transport&&q.transport!=='unspecified'?
       (done||cancelled||unavailable?'Movilidad declarada · '+transport:'Llega en '+transport.toLocaleLowerCase('es-AR')):''
@@ -180,7 +191,7 @@ export function detail(ctx,data){
     const ranks=compare?Object.keys(criterios).map(key=>'data-'+key+'="'+ranking[key].get(q)+'"').join(' '):''
     const breakdown=`<dl class="amounts">
       ${Object.entries(concepts).filter(([k])=>q[k]>0||['labor','travel'].includes(k)).map(([k,v])=>
-        `<div><dt>${v}</dt><dd>${money(q[k])}</dd></div>`).join('')}
+        `<div><dt>${state.pilot&&towing&&k==='labor'?'Remolque':state.pilot&&j.service==='fuel'&&k==='materials'?'Combustible':v}</dt><dd>${money(q[k])}</dd></div>`).join('')}
       <div class="comparar-total"><dt>Total</dt><dd>${money(q.total)}</dd></div></dl>
       ${q.note?`<p class="prose">${e(q.note)}</p>`:''}`
     const choose=payments?post('accept',`<input type="hidden" name="quote_id" value="${e(q.id)}">
@@ -193,9 +204,10 @@ export function detail(ctx,data){
     return `<article class="offer stack comparar-ficha${unavailable?' comparar-inactiva':''}" ${ranks}>
       ${wins.length?`<div class="comparar-ventajas">${wins.map(w=>`<span class="badge">${w}</span>`).join('')}</div>`:''}
       <div class="flex comparar-nombre"><h3>${e(q.provider_name)}</h3><strong class="price">${money(q.total)}</strong></div>
-      <small class="inline comparar-estrellas">${icon('star',16)} ${reputation}</small>
+      <small class="inline comparar-estrellas">${!state.pilot||puntaje(q)?icon('star',16):''} ${reputation}</small>
+      ${enabled?`<small class="dg-habilitado">${icon('shield',16)} Habilitado para este pedido en el piloto</small>`:''}
       <div class="comparar-datos">
-        <span class="inline">${icon('clock',17)} ${open?'Llegada estimada en':'Demora presupuestada ·'} ${e(q.eta_min)} min</span>
+        <span class="inline">${icon('clock',17)} ${open?(state.pilot&&driver?'Llegaría en':'Llegada estimada en'):'Demora presupuestada ·'} ${e(q.eta_min)} min</span>
         ${!provider&&Number.isFinite(q.distance_km)&&!cancelled&&!done?`<span class="inline">${icon('pin',17)} Acercamiento aprox. ${km(q.distance_km)}</span>`:''}
         ${arrival?`<span class="inline">${icon(['moto','tow','car'].includes(q.transport)?q.transport:'pin',18)} ${e(arrival)}</span>`:''}
       </div>
@@ -239,7 +251,7 @@ export function detail(ctx,data){
     ${list.length?block(c?'Presupuesto elegido':provider?'Tu presupuesto':'Propuestas recibidas · '+list.length,
       `${terms}<div data-comparar="${e(j.id)}">${sortTools}
         <div class="stack small" data-ofertas id="presupuestos">${list.map(proposal).join('')}</div>
-      </div>`,'comparar-listado'):open&&!provider?block('Esperando propuestas',`<p>El pedido está abierto. La asistencia se confirma cuando elegís un presupuesto.</p>
+      </div>`,state.pilot&&open&&driver?'comparar-listado dg-comparar':'comparar-listado'):open&&!provider?block('Esperando propuestas',`<p>El pedido está abierto. La asistencia se confirma cuando elegís un presupuesto.</p>
       ${state.demo?'<button class="btn secondary" data-act="demo">Cambiar a prestador para cotizar</button>':''}`):''}
     ${rating}${contact}
     </div>

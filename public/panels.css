@@ -132,3 +132,32 @@
   .pa-row { padding-block: 15px; }
   .pa-stats .pa-dark { grid-column: 1/-1; }
 }
+
+/* Conductor del piloto. Priorizar el trabajo activo y la cotización en el celular. */
+.pa-dashboard-title { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+.pa-dashboard-title .pa-action { padding-inline:12px; }
+.pa-shift,.pa-job-group,.pa-job-card,.pa-job-grid,.pa-income,.pa-income dl { display:grid; min-width:0; gap:12px; }
+.pa-shift { gap:8px; }
+.pa-shift .pa-flex { gap:8px; }
+.pa-shift h2 { display:flex; align-items:center; gap:9px; }
+.pa-shift h2::before { content:''; display:block; width:10px; height:10px; border-radius:50%; background:#a0b3c6; }
+.pa-shift:has(.pa-ghost) h2::before { background:var(--pa-lime); }
+.pa-shift a { color:white; font-size:.9rem; min-height:44px; display:flex; align-items:center; width:fit-content; text-underline-offset:4px; }
+.pa-job-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); }
+.pa-job-card { gap:10px; grid-template-rows:auto; align-content:start; }
+.pa-job-card .pa-action, .pa .pa-income-link { width:100%; }
+.pa-job-card h3 { flex:1 1 150px; }
+.pa-job-card p { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.pa-job-card .pa-service-icon { display:inline-grid; place-items:center; background:#e7f5d6; border-radius:10px; width:38px; height:38px; }
+.pa-job-card .pa-service-icon svg { width:24px; height:24px; }
+.pa-job-facts { display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:12px; border-radius:12px; background:#f3f6f9; }
+.pa-job-facts dd { font-size:.91rem; margin-top:4px; font-weight:650; }
+.pa-income dl div { display:flex; gap:10px; align-items:baseline; justify-content:space-between; }
+.pa-income dd { text-align:right; font-weight:650; }
+.pa-income dl div:last-child { background:#e9f6db; border-radius:10px; padding:12px; }
+.pa-income dl div:last-child dt { color:#215235; }
+.pa-income dl div:last-child dd { font-size:1.22rem; }
+@media(max-width:430px) {
+  .pa-shift .pa-flex > .pa-action { width:auto; padding-inline:10px; }
+  .pa-job-facts { gap:10px; padding:10px; }
+}

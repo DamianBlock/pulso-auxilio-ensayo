@@ -1,5 +1,6 @@
 // Paneles privados. La autorización y todos los importes definitivos los verifica la API.
 import {activarDocumentos,estadoDocumentos,leerDocumentos,revisarFotos,solicitudDocumentos} from './identidad.js'
+import {icon as serviceIcon} from './icons.js'
 const icons = {
   pin: 'M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 1 1 14 0M14 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
@@ -84,7 +85,7 @@ export function estimate(ctx, q, personal) {
   const commission = (base * BigInt(bps) + 5000n) / 10000n
   const row = (key, value) => `<div><dt>${esc(key)}</dt><dd>${esc(ctx.money(Number(value)))}</dd></div>`
   const reason = personal ? 'Pedido por canal personal acreditado.' : !s.commission_enabled ? 'Comisión suspendida.' : promo ? 'Promoción vigente.' : ''
-  return `<dl class="pa-tally">${row('Total al conductor',total)}${row('Base comisionable',base)}
+  return `<dl class="pa-tally">${row(ctx.state.pilot?'Total que paga el cliente':'Total al conductor',total)}${row('Base comisionable',base)}
     ${row('Comisión estimada ('+decimal(bps)+' %)',commission)}${row('Después de la comisión',total-commission)}</dl>
     <p>${reason} Rigen las condiciones del momento en que acepten tu oferta. La comisión no se suma al precio.</p>`
 }
@@ -100,9 +101,46 @@ const quoteHelp = {
   wash:'Indicá qué zonas incluye el lavado y si necesitás agua o electricidad en el lugar.',
   accessories:'Separá la instalación del valor de los accesorios que lleves.'
 }
+function pilotQuote(ctx,job,personal) {
+  const mainItems=['travel','labor']
+  if(job.service==='fuel')mainItems.push('materials')
+  if(job.service==='parts')mainItems.push('parts')
+  const additional=Object.keys(quoteItems).filter(key=>!mainItems.includes(key))
+  const entry=key=>{
+    const label=key==='labor'&&job.service==='tow'?'Remolque':key==='materials'&&job.service==='fuel'?'Combustible':quoteItems[key]
+    return moneyField(label+' ($)',key)
+  }
+  const type=vehicleName(ctx,job.vehicle_type)
+  const transport=transportName(ctx,ctx.state.profile)
+  const hint=job.service==='fuel'?'Detallá el tipo y la cantidad de litros.':quoteHelp[job.service]
+  return `<section class="pa pa-box dg-cotizar">
+    <div class="pa-flex"><h2>Tu presupuesto</h2>${tag('Pesos argentinos')}</div>
+    ${form('quote',`
+      <dl class="dg-cotizar-ruta">
+        <div><dt>Vehículo a atender</dt><dd>${esc(type)}</dd></div>
+        <div><dt>Llegás en</dt><dd>${esc(transport)}</dd></div>
+      </dl>
+      <div class="dg-cotizar-importes">${mainItems.map(entry).join('')}</div>
+      ${field('Llegada estimada (minutos)','eta_min','','type="number" inputmode="numeric" min="1" max="1440" step="1" required placeholder="Ej. 25"')}
+      <details class="dg-cotizar-mas">
+        <summary>Agregar otros importes</summary>
+        <div class="dg-cotizar-importes">${additional.map(entry).join('')}</div>
+      </details>
+      <label class="pa-field">Aclaraciones
+        <textarea name="note" rows="2" maxlength="800" placeholder="¿Qué incluye el presupuesto?"></textarea>
+        <small>${hint?esc(hint)+' ':''}Si agregás otros servicios u otros conceptos, detallalos acá.</small>
+      </label>
+      <div class="pa-box pa-dark" data-pa-estimate="${Number(personal)}" role="status" aria-live="polite" aria-atomic="true">
+        ${estimate(ctx,amounts(new FormData()),personal)}
+      </div>
+      ${submit('Enviar presupuesto','pa-primary')}
+      <small>Simulación del piloto. No se cobra dinero.</small>`,job.id)}
+  </section>`
+}
 export function quoteForm(ctx,job) {
   current = ctx
   const personal = !!job.personal_provider_id
+  if(ctx.state.pilot)return pilotQuote(ctx,job,personal)
   return `<section class="pa pa-box"><div class="pa-flex"><h2>Prepará tu presupuesto</h2>${tag('Pesos argentinos')}</div>
     ${form('quote', `<p class="pa-note">Vehículo del cliente · ${esc(vehicleName(ctx,job.vehicle_type))}<br>Tu medio de llegada · ${esc(transportName(ctx,ctx.state.profile))}</p>
       <p>${esc(quoteHelp[job.service] || 'Usá el detalle para explicar cada concepto.')} Si un ítem no corresponde, dejalo vacío.</p>
@@ -130,6 +168,48 @@ function jobRow(ctx,j) {
         ${icon('clock')}${esc(ctx.date(j.created_at))}</small>
     </div>${link('job/'+j.id, pendingOffer ? 'Cotizar' : 'Ver pedido', pendingOffer ? 'pa-primary':'pa-ghost')}</article>`
 }
+function jobTile(ctx,j) {
+  const open = j.status === 'open'
+  const distance = j.distance_km == null ? '' : j.distance_km < 1 ? 'Menos de 1 km' :
+    Number(j.distance_km).toLocaleString('es-AR')+' km aprox.'
+  const vehicle = vehicleName(ctx,j.vehicle_type)
+  const label = !open ? 'Seguir trabajo' : j.quoted ? 'Ver mi propuesta' : 'Cotizar pedido'
+  return `<article class="pa-box pa-job-card">
+    <div class="pa-line"><span class="pa-service-icon">${serviceIcon(j.service)}</span>
+      <h3>${esc(ctx.state.services[j.service] ?? j.service)}</h3>
+      ${open ? j.quoted ? tag('Ya cotizaste','pa-ok') : '' : ctx.status(j.status)}
+      ${j.personal_provider_id ? tag('Canal personal') : ''}</div>
+    <div class="pa-line">${icon('pin')}<strong>${esc(j.zone_name)}</strong>${distance ? tag(distance,'pa-ok') : ''}</div>
+    ${j.service==='tow'&&j.tow_km!=null ? `<small>Recorrido de remolque · ${esc(j.tow_km)} km aprox.</small>` : ''}
+    <dl class="pa-job-facts">
+      <div><dt>Vehículo a atender</dt><dd>${esc(vehicle)} · ${esc(j.vehicle)}</dd></div>
+      <div><dt>Llegás en</dt><dd>${esc(transportName(ctx,ctx.state.profile))}</dd></div>
+    </dl>
+    <p>${esc(j.description)}</p>
+    <small class="pa-line">${icon('clock')}${esc(ctx.date(j.created_at))}</small>
+    ${link('job/'+j.id,label,open && j.quoted ? 'pa-ghost' : 'pa-primary')}</article>`
+}
+function pilotBoard(ctx,availability,canReceive,active,open,history) {
+  const p = ctx.state.profile
+  const tiles = (label,jobs) => jobs.length ? `<section class="pa-job-group"><h2>${label} · ${jobs.length}</h2>
+    <div class="pa-job-grid">${jobs.map(j => jobTile(ctx,j)).join('')}</div></section>` : ''
+  const sorted = open.filter(j=>!j.quoted)
+    .sort((a,b)=>(a.distance_km??Infinity)-(b.distance_km??Infinity))
+  const queue = canReceive && p.available ? tiles('Pedidos cercanos',sorted) +
+    tiles('Presupuestos enviados',open.filter(j=>j.quoted)) +
+    (!open.length ? empty('Sin pedidos nuevos','Te mostramos los pedidos que coincidan con tu zona y tus servicios.') : '') : ''
+  const status = canReceive ? `<section class="pa-box pa-dark pa-shift">
+    <div class="pa-flex"><h2>${p.available?'Disponible':'Pedidos en pausa'}</h2>
+      ${action('availability',p.available?'Pausar pedidos':'Activar pedidos','power',p.available?'pa-ghost':'pa-primary')}</div>
+    <p class="pa-line">${icon('pin')}${esc(zoneName(ctx,p.zone_id))} · ${esc(p.radius_km)} km de radio · ${esc(transportName(ctx,p))}</p>
+    ${!p.available ? '<small>Podés seguir con tus trabajos asignados.</small>' : ''}
+    <a href="#profile">Ver ficha y cobertura</a>
+  </section>` : availability
+  return `<div class="pa-dashboard-title"><h1>Mis pedidos</h1>${refresh()}</div>` +
+    tiles('En curso',active) + status + queue +
+    link('account','Ver ingresos y comisiones','pa-ghost pa-income-link') +
+    (history.length ? box('Historial',history.map(j => jobRow(ctx,j)).join('')) : '')
+}
 function providerJobs(ctx) {
   const {profile:p} = ctx.state
   const open = ctx.jobs.filter(j => j.status === 'open')
@@ -140,11 +220,12 @@ function providerJobs(ctx) {
   else if (p.documentation&&!p.documentation.valid) availability = box('Actualizá tu documentación', estadoDocumentos(p), link('profile','Ver ficha'))
   else if (!p.approved) availability = box('Ficha sin habilitar', '<p>Tu ficha necesita la aprobación de DaleGo para recibir pedidos.</p>', link('profile','Ver ficha'))
   else if (!ctx.state.zones.some(z=>z.id===p.zone_id)) availability = box('Zona inactiva','<p>Elegí una localidad con cobertura para volver a recibir pedidos.</p>',link('profile','Cambiar zona'))
-  else availability = `<section class="pa-box pa-dark pa-flex"><div class="pa-stack"><h2>${p.available ? 'Estás disponible' : 'Pedidos en pausa'}</h2>
+  else if (!ctx.state.pilot) availability = `<section class="pa-box pa-dark pa-flex"><div class="pa-stack"><h2>${p.available ? 'Estás disponible' : 'Pedidos en pausa'}</h2>
       <p>${esc(zoneName(ctx,p.zone_id))} · Radio de ${esc(p.radius_km)} km · ${esc(p.schedule)}</p>
       ${profileSummary(ctx,p)}
       <small>${p.available ? 'Al pausar dejás de recibir pedidos nuevos.' : 'Podés seguir con tus trabajos asignados.'}</small></div>
       ${action('availability',p.available ? 'Pausar pedidos':'Activar pedidos','power',p.available?'pa-ghost':'pa-primary')}</section>`
+  if (ctx.state.pilot) return pilotBoard(ctx,availability,!availability,active,open,history)
   return heading('Mis pedidos','Elegí los trabajos que podés atender.',refresh()) + availability +
     (active.length ? box('En curso',active.map(j => jobRow(ctx,j)).join('')) : '') +
     (p?.approved && p.documentation?.valid!==false && p.available && ctx.state.zones.some(z=>z.id===p.zone_id) ? box('Pedidos cercanos',open.map(j => jobRow(ctx,j)).join('') ||
@@ -210,6 +291,47 @@ function personalRow(ctx,x,admin) {
     <div class="pa-line">${tag(x.approved ? 'Acreditado':'Sin acreditar',x.approved ? 'pa-ok':'pa-notice')}
       ${admin ? approval('exemption',x) : ''}</div></article>`
 }
+// Usamos la fecha de cierre del cargo, no la de creación de la solicitud.
+// La fecha civil en Tucumán se convierte en un día UTC para operar con semanas
+// sin depender de la zona horaria del celular.
+const tucuman = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Argentina/Tucuman'})
+const civilDay = stamp => new Date(tucuman.format(new Date(stamp))+'T00:00:00.000Z')
+export function ingresosPiloto(ledger,now=Date.now()) {
+  const today = civilDay(now)
+  const monday = new Date(today)
+  monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay()+6)%7)
+  const totals = () => ({count:0,total:0n,commission:0n,after:0n})
+  const day = totals(),week = totals()
+  for (const entry of ledger) {
+    if (entry.kind !== 'charge') continue
+    const date = civilDay(entry.created_at)
+    if (date < monday || date > today) continue
+    // Una respuesta de una versión previa no debe convertirse en ingresos cero.
+    if (!Number.isSafeInteger(entry.total) || !Number.isSafeInteger(entry.amount) ||
+        entry.amount<0 || entry.total<entry.amount) return null
+    const total = BigInt(entry.total), commission = BigInt(entry.amount)
+    for (const period of date.getTime()===today.getTime() ? [day,week] : [week]) {
+      period.count++
+      period.total += total
+      period.commission += commission
+      period.after += total - commission
+    }
+  }
+  return {day,week}
+}
+function earnings(ctx,ledger) {
+  const data = ingresosPiloto(ledger)
+  if (!data) return '<p class="pa-note">No se pudo calcular el resumen de ingresos. Actualizá la cuenta.</p>'
+  const period = (label,row) => `<section class="pa-box pa-income">
+    <div class="pa-flex"><h2>${label}</h2>${tag(row.count+' '+(row.count===1?'trabajo':'trabajos'))}</div>
+    <dl><div><dt>Total de trabajos</dt><dd>${esc(ctx.money(row.total))}</dd></div>
+      <div><dt>Comisiones</dt><dd>${esc(ctx.money(row.commission))}</dd></div>
+      <div><dt>Después de comisión</dt><dd>${esc(ctx.money(row.after))}</dd></div></dl>
+  </section>`
+  return `<div class="pa-grid">${period('Hoy',data.day)}${period('Esta semana',data.week)}</div>
+    <small>Trabajos finalizados en horario de Tucumán. La semana empieza el lunes e incluye hoy.
+    El total incluye repuestos y materiales. Solo descontamos la comisión, sin verificar cobros ni otros gastos.</small>`
+}
 function account(ctx,data) {
   const terms = data.subscription ? box('Condiciones de tu alta',`
     <p>Te registraste el ${esc(ctx.date(data.subscription.created_at))} con estas condiciones.</p>
@@ -220,8 +342,9 @@ function account(ctx,data) {
     ${area('Referencia que acredite el origen del contacto','evidence',3,1000)}
     <small>Usá referencias verificables. Evitá incluir datos bancarios o documentación sensible.</small>
     ${submit('Solicitar acreditación')}`)
-  return heading('Cuenta corriente',ctx.state.pilot?'Los movimientos son de prueba. No pagues ni cobres ningún importe.':'Los pagos de los conductores se acuerdan directamente con vos.',refresh()) +
-    `<section class="pa-box pa-dark pa-stack"><span class="pa-label">${ctx.state.pilot?'Saldo simulado':'Saldo a pagar a DaleGo'}</span>
+  return heading(ctx.state.pilot?'Ingresos y comisiones':'Cuenta corriente',ctx.state.pilot?'Los movimientos son de prueba. No pagues ni cobres ningún importe.':'Los pagos de los conductores se acuerdan directamente con vos.',refresh()) +
+    (ctx.state.pilot ? earnings(ctx,data.ledger) : '') +
+    `<section class="pa-box pa-dark pa-stack"><span class="pa-label">${ctx.state.pilot?'Comisiones pendientes · Saldo simulado':'Saldo a pagar a DaleGo'}</span>
       <h2>${esc(ctx.money(data.balance))}</h2><p>Incluye las comisiones de trabajos finalizados, menos los pagos registrados por administración.</p></section>`+
     box('Movimientos',ledgerRows(ctx,data.ledger))+terms+
     `<div class="pa-grid">${box('Acreditar cliente propio',signup)}
@@ -395,6 +518,12 @@ export function command(ctx,kind,id,data) {
   switch (kind) {
     case 'quote': {
       const q = amounts(data)
+      if(ctx.state?.pilot){
+        const minutes=num('eta_min')
+        if(!Number.isInteger(minutes)||minutes<1||minutes>1440)throw Error('Indicá una llegada de 1 a 1440 minutos.')
+        if(Object.values(q).reduce((sum,n)=>sum+BigInt(n),0n)>BigInt(Number.MAX_SAFE_INTEGER))
+          throw Error('El total supera el máximo admitido.')
+      }
       if ((q.extra || q.other) && get('note').length < 3) throw Error('Detallá los otros conceptos o servicios en Aclaraciones.')
       if (Object.values(q).every(v=>v===0) && !confirm('El total es $0. ¿Querés ofrecer el trabajo gratis?')) return
       return ['/api/jobs/'+encodeURIComponent(id)+'/quotes',{...q,note:get('note'),eta_min:num('eta_min')},'Presupuesto enviado.']

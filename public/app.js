@@ -1,4 +1,6 @@
 import {icon,serviceBike} from './icons.js'
+import {portadaPiloto,inicioCliente,motivoRapido,cabeceraPedido} from './inicio-piloto.js'
+export {portadaPiloto}
 import {detail,labels,vehicleLabel,cancelJob,ordenarPropuestas,confirmarPropuesta} from './detail.js'
 import {motivosHTML,conectarMotivos,refrescarMotivos} from './motivos.js'
 import {campoDni,documentosDemo} from './identidad.js'
@@ -105,31 +107,6 @@ function header(tab){
     ${state.pilot?'<div class="trial-note"><strong>Piloto privado</strong> · Usá datos ficticios. Sin viajes ni pagos reales.</div>':
       state.trial?`<div class="trial-note"><strong>${u?esc(u.name)+' · ':''}Demo</strong> · Usá datos ficticios. Sin pedidos ni pagos reales.</div>`:''}`
 }
-export function portadaPiloto(tipo){
-  const prestador=tipo==='conductor'
-  const sitio=!tipo
-  const titulo=sitio?'Probá DaleGo en dos celulares':prestador?'Recibí pedidos y enviá presupuestos':'Pedí auxilio para tu auto o moto'
-  const descripcion=sitio?'Abrí Cliente en un celular y Conductor en el otro. Cada participante ingresa con su propia cuenta.':
-    prestador?'Activá tu disponibilidad y cotizá pedidos de tu zona. También podés ir en moto para hacer un service.':
-    'Marcá el punto de encuentro y compará las propuestas de los prestadores del piloto.'
-  return `<section class="hero">
-    <div class="heroCopy"><strong>${sitio?'Tucumán':prestador?'Conductor · Prestador':'Cliente'}</strong>
-    <h1>${titulo}</h1><p>${descripcion}</p>
-    ${sitio?'':`<div class="examples">
-      <button type="button" class="btn" data-act="login">Ingresar</button>
-      <button type="button" class="btn secondary" data-act="register" data-join="${prestador?1:0}">Tengo una invitación</button>
-    </div>`}</div>
-    <img class="truck" src="/auxilio.svg" width="680" height="350" alt="">
-  </section>
-  ${sitio?opcionesApps():''}
-  <section class="group stack small"><h2>${sitio?'Administración':'Cómo probar'}</h2>
-    ${sitio?`<p>Desde el panel privado podés invitar a los participantes y habilitar las fichas de los prestadores.</p>
-      <div class="examples"><button class="btn dark" data-act="login">Ingresar al panel</button>
-      <button class="btn secondary" data-act="register">Activar mi cuenta de administración</button></div>`:
-      `<p>${prestador?'Si recién te registraste, completá Mi ficha y esperá que administración la habilite. Elegí los mismos servicios y la misma localidad que el cliente.':'Elegí un servicio y una localidad que el prestador pueda atender. Dejá abierto el pedido para ver su presupuesto.'}</p>
-       <small>El piloto guarda los pedidos entre sesiones. Usá una dirección de ejemplo. Los avisos se actualizan con la app abierta.</small>`}
-  </section>`
-}
 function history(jobs){
   return `<div class="stack"><div class="flex"><h1>Mis pedidos</h1><button class="btn secondary" data-act="refresh">${icon('refresh',17)} Actualizar</button></div>${jobs.length?jobs.map(row).join(''):
     `<section class="card stack"><h2>Tu primer pedido</h2><p>Acá vas a comparar presupuestos y seguir la asistencia que elijas.</p>
@@ -156,6 +133,10 @@ export function serviceCatalog(services,filter='all'){
 }
 function home(jobs){
   const zone=activeZone(),current=jobs.filter(x=>!['completed','cancelled'].includes(x.status))
+  if(state.pilot){
+    const c=ctx('home',jobs)
+    return inicioCliente(c,zone,current,current.map(row).join(''),serviceCatalog(state.services,serviceFilter),bloquePortada(c))
+  }
   return `<section class="hero">
     <div class="heroCopy"><button class="zone" data-act="zones">${icon('pin',17)} ${esc(zone?.name||'Ver cobertura')} ${icon('chevron',14)}</button>
     <h1>Auxilio y service<br>para <em>autos y motos</em></h1>
@@ -240,9 +221,13 @@ function request(service){
   return `<div class="stack">
     <div class="flex"><a href="#home" class="back">${icon('left',17)} Cambiar servicio</a>
       <button type="button" class="jump-map" data-act="jump-map" aria-controls="ubicacion">${icon('pin',16)} Ver mapa</button></div>
-    <h1>${esc(state.services[service])}</h1>
+    ${state.pilot?cabeceraPedido(service,esc(state.services[service])):`<h1>${esc(state.services[service])}</h1>`}
     <form id="request" class="columns">
     <div class="stack">
+      ${state.pilot?`<div class="dg-localizar">
+        <button type="button" class="btn dark" data-act="gps-inicio" aria-controls="ubicacion" aria-pressed="false" aria-describedby="aviso-gps">${icon('gps',18)} <span data-gps-rapido>Usar mi GPS</span></button>
+        <small id="aviso-gps">Opcional. Photon recibe el punto aproximado para sugerir la calle. También podés marcar un lugar de prueba en el mapa.</small>
+      </div>`:''}
       <section class="card stack">
       <fieldset class="vehicle-types"><legend>¿Qué vehículo necesita atención?</legend>
         <div>${Object.entries(state.vehicle_types).map(([type,name])=>`<label>
@@ -471,7 +456,8 @@ async function refresh(quiet=false){
     header(tab)
     ubicacion?.destroy();ubicacion=null
     const instalar=(state.trial||state.pilot)&&tipoApp&&tab===defaultTab()
-    main.innerHTML=(instalar?barraInstalacion(tipoApp):'')+html
+    const barra=instalar?barraInstalacion(tipoApp):''
+    main.innerHTML=state.pilot?html+barra:barra+html
     if(instalar)conectarInstalacion(main)
     if(tab==='home'&&!invitado&&role()==='driver')conectarConsultas(c,main)
     if(tab==='consultas'&&role()==='admin')conectarInforme(c,main)
@@ -509,6 +495,14 @@ if(typeof document!=='undefined'){
     const el=event.target.closest('[data-act],[data-as],.skip,a[data-service][data-vehicle-type]')
     if(!el) return
     if(el.matches('.skip')){event.preventDefault();main.focus();return}
+    if(el.dataset.act==='gps-inicio'||el.dataset.act==='jump-map'){
+      $('#ubicacion').scrollIntoView({block:'start'})
+      const gps=$('[data-act="gps"]')
+      gps.focus({preventScroll:true})
+      // Un único clic activa el selector de origen de grúa y el seguimiento.
+      if(el.dataset.act==='gps-inicio'&&!inFlight)gps.click()
+      return
+    }
     if(el.dataset.service&&el.dataset.vehicleType){
       const {service,vehicleType}=el.dataset
       if(role()==='driver'&&Object.hasOwn(state.services,service)&&Object.hasOwn(state.vehicle_types,vehicleType))
@@ -518,6 +512,14 @@ if(typeof document!=='undefined'){
     guard(async()=>{
       if(el.dataset.as) return signedIn((await api('/api/demo',{as:el.dataset.as})).user)
       switch(el.dataset.act){
+        case 'atajo':{
+          if(!state.pilot||state.user?.role!=='driver'||state.legal?.pending)return
+          const key=el.dataset.rapido,description=motivoRapido(key)
+          if(description&&Object.hasOwn(state.services,key)&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){
+            draft={...newRequest(key,activeZone()?.id),description}
+          }
+          return
+        }
         case 'filter':{
           serviceFilter=el.dataset.group
           $('#catalog').innerHTML=serviceCatalog(state.services,serviceFilter)
@@ -599,10 +601,6 @@ if(typeof document!=='undefined'){
           return state.trial?signedIn((await api('/api/demo',{as:'second'})).user):login('register',true)
         case 'zones':return dialog('Zona de asistencia',`<form class="stack" id="zones"><label>Localidad<select name="zone_id" required>${options(activeZone())}</select></label><button class="btn">Elegir localidad</button></form>`)
         case 'gps':return locateRequest($('#request'),draft,state.zones,navigator.geolocation)
-        case 'jump-map':
-          $('#ubicacion').scrollIntoView({block:'start'})
-          $('[data-act="gps"]').focus({preventScroll:true})
-          return
         case 'cancel-job':return cancelJob(el,dialog,modal,esc)
         case 'cancel-draft':
           ubicacion?.pause()
