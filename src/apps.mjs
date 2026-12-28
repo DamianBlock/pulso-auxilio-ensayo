@@ -14,14 +14,17 @@ export function canalApp(req,trial){
   return {cookieName:'__Host-dg-'+tipo,rol:perfiles[tipo].rol}
 }
 
+const inicioApp=tipo=>tipo==='gestion'?'/admin':'/'+tipo+'/'
+
 function manifiesto(tipo,pilot=false){
   // Instalar Gestión no habilita un canal de API ni crea un perfil nuevo.
   const {titulo,descripcion}=tipo==='gestion'
     ?{titulo:'Gestión',descripcion:'Acceso privado al panel de administración de DaleGo.'}
     :perfiles[tipo]
-  const base='/'+tipo+'/'
+  // Conservar el id y la URL del manifiesto permite actualizar la misma instalación.
+  const id='/'+tipo+'/',base=inicioApp(tipo)
   const name='DaleGo '+titulo+(pilot?' · Piloto':'')
-  return {id:base,name,short_name:tipo==='gestion'?'DaleGo Gestión':pilot?'Piloto '+titulo:name,
+  return {id,name,short_name:tipo==='gestion'?'DaleGo Gestión':pilot?'Piloto '+titulo:name,
     start_url:base,scope:base,lang:'es-AR',description:descripcion,display:'standalone',
     theme_color:'#10233c',background_color:'#f6f7f9',icons:[192,512].flatMap(lado=>
       ['any','maskable'].map(purpose=>({src:'/'+tipo+'-'+lado+'.png',sizes:lado+'x'+lado,type:'image/png',purpose})))}
@@ -31,17 +34,17 @@ export async function paginaApp(path,res,pilot=false){
   // después de validar la sesión administrativa, el rol y los acuerdos.
   const recurso=/^\/(cliente|conductor|gestion)(\/|\/manifest\.webmanifest)?$/.exec(path)
   const general=path==='/'||path==='/index.html'
-  if(!general&&!recurso)return false
-  const tipo=recurso?.[1]
+  const tipo=path==='/admin'||path==='/admin/'?'gestion':recurso?.[1]
+  if(!general&&!tipo)return false
   if(tipo==='gestion'&&!pilot)return false
-  if(tipo&&!recurso[2]){
-    res.writeHead(308,{Location:'/'+tipo+'/','Content-Type':'text/plain; charset=utf-8'})
-    res.end()
-    return true
-  }
-  if(tipo&&recurso[2]==='/manifest.webmanifest'){
+  if(recurso?.[2]==='/manifest.webmanifest'){
     res.writeHead(200,{'Content-Type':'application/manifest+json; charset=utf-8'})
     res.end(JSON.stringify(manifiesto(tipo,pilot)))
+    return true
+  }
+  if(tipo&&path!==inicioApp(tipo)){
+    res.writeHead(308,{Location:inicioApp(tipo),'Content-Type':'text/plain; charset=utf-8'})
+    res.end()
     return true
   }
   // La portada no anuncia un manifiesto que se superponga a las instalaciones.
