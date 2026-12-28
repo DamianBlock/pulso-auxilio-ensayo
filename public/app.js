@@ -9,7 +9,7 @@ export {chooseZone,locateRequest}
 import {panel,serviceGroups} from './panels.js'
 import {bloquePortada,conectarConsultas,informeConsultas,conectarInforme} from './consultas.js'
 import {iniciarInstalacion,opcionesApps,barraInstalacion,conectarInstalacion} from './instalar.js'
-import {accesoPiloto} from './acceso-piloto.js'
+import {accesoPiloto,acuerdosPiloto,documentosPiloto,pendientesPiloto,preferenciasPiloto} from './acceso-piloto.js'
 const tipoApp=({'/cliente/':'cliente','/conductor/':'conductor'})[globalThis.location?.pathname]||''
 const $=s=>globalThis.document?.querySelector(s)
 const main=$('#main'), modal=$('#modal')
@@ -91,7 +91,7 @@ function go(to){
   location.hash=to
 }
 function header(tab){
-  const u=state.user
+  const u=state.pilot&&state.legal?.pending?null:state.user
   const active=tab==='job'?(role()==='driver'?'history':defaultTab()):tab
   const nav=state.pilot&&!u?'':Object.entries(tabs[role()]).map(([k,title])=>`<a href="#${k}" ${active===k?'aria-current="page"':''}>${title}</a>`).join('')
   $('#head').innerHTML=`<div class="wrap bar">
@@ -328,7 +328,7 @@ async function signedIn(user){
   modal.close()
   const keep=route().startsWith('request/')&&draft?.vehicle&&user.role==='driver'
   if(!keep) draft=null
-  if(keep){await refresh();confirmRequest()}
+  if(keep){await refresh();if(!state.legal?.pending)confirmRequest()}
   else go(user.role==='provider'?'jobs':user.role==='admin'?'overview':'home')
 }
 function ctx(tab,jobs){return {state,tab,jobs,esc,api,date,money,status,go,refresh,toast}}
@@ -426,7 +426,25 @@ async function refresh(quiet=false){
       anterior=undefined
       avisosActivos=false
     }
+    const pendiente=state?.pilot&&state.legal?.pending
     state=nextState
+    // Nunca cargar pedidos ni paneles antes de resolver la aceptación, aun
+    // al restaurar una sesión desde un acceso directo o un enlace profundo.
+    if(state.pilot&&state.user&&state.legal?.pending){
+      if(quiet&&pendiente&&main.querySelector('#pilot-consent'))return
+      ubicacion?.destroy();ubicacion=null
+      draft=null
+      anterior=undefined
+      avisosActivos=false
+      lastResult=''
+      lastStatus=undefined
+      modal.close()
+      header(defaultTab())
+      main.innerHTML=pendientesPiloto(state,esc,money)
+      document.title='Antes de continuar · DaleGo Piloto'
+      return
+    }
+    if(pendiente)quiet=false
     const [target,key]=route().split('/')
     const invitado=state.pilot&&!state.user
     const tab=invitado?defaultTab():Object.hasOwn(tabs[role()],target)||target==='job'&&state.user||target==='request'&&role()==='driver'?target:defaultTab()
@@ -543,6 +561,12 @@ if(typeof document!=='undefined'){
           return
         }
         case 'close':return modal.close()
+        case 'cerrar-texto':{
+          const texto=el.closest('details')
+          texto.open=false
+          texto.querySelector('summary').focus()
+          return
+        }
         case 'refresh':return refresh()
         case 'demo':return renderDemo()
         case 'ordenar-propuestas':return ordenarPropuestas(el)
@@ -557,8 +581,11 @@ if(typeof document!=='undefined'){
         case 'account':return dialog(state.user.name,`<div class="stack small">
           <p>${names[role()]} · ${esc(state.user.phone)}</p>
           ${state.pilot&&role()==='admin'?'<button class="btn" data-act="invitar">Invitar al piloto</button>':''}
+          ${state.pilot&&state.legal?'<button class="btn secondary" data-act="privacidad">Términos y privacidad</button>':''}
           ${state.pilot?'<button class="btn secondary" data-act="resguardo">Código de recuperación</button>':''}
           <button class="btn secondary" data-act="logout">Cerrar sesión</button></div>`)
+        case 'privacidad':if(state.pilot&&state.user&&!state.legal.pending)return dialog('Términos y privacidad',preferenciasPiloto(state,esc))
+          return
         case 'invitar':if(state.pilot&&state.user?.role==='admin')return login('invitar')
           return
         case 'resguardo':if(state.pilot&&state.user)return login('resguardo')
@@ -590,7 +617,9 @@ if(typeof document!=='undefined'){
           <li>En un celular abrí Cliente y en otro Conductor. Ingresá en cada uno con su propia cuenta.</li>
           <li>El prestador necesita una ficha habilitada y disponible. En la misma localidad, pedí un servicio que pueda atender.</li>
           <li>El prestador abre Pedidos y cotiza. El cliente elige la oferta y ambos pueden conversar hasta finalizar la prueba.</li>
-          </ol><p>Los pedidos y las conversaciones quedan guardados. Administración puede revisarlos. Usá solo datos ficticios y no envíes dinero. Este piloto no presta asistencia real.</p>`)
+          </ol><p>Los pedidos y las conversaciones quedan guardados. Administración puede revisarlos. Usá solo datos ficticios y no envíes dinero. Este piloto no presta asistencia real.</p>
+          ${state.legal?documentosPiloto(state,tipoApp!=='cliente',esc):''}
+          ${state.user&&state.legal&&!state.legal.pending?'<button class="btn secondary" data-act="privacidad">Preferencia de promociones</button>':''}`)
           if(tipoApp)return dialog('Cómo funciona',tipoApp==='conductor'?
           '<p>En Pedidos elegí una solicitud compatible para cotizar. Desde Perfiles podés probar un prestador en moto, una grúa o un móvil de auxilio. Completá Mi ficha para revisar tus servicios y la documentación de ejemplo.</p><p>Los datos de prueba se borran al reiniciar o al cumplir una hora. No hay viajes ni cobros reales.</p>':
           '<p>Elegí el servicio y el vehículo. Usá datos de ejemplo y revisá la solicitud. Podés recibir propuestas simuladas o probar la app Conductor en el mismo navegador para cotizar.</p><p>Los datos de prueba se borran al reiniciar o al cumplir una hora. No hay viajes ni cobros reales.</p>')
@@ -643,6 +672,20 @@ if(typeof document!=='undefined'){
     event.preventDefault()
     const b=Object.fromEntries(new FormData(f))
     guard(async()=>{
+      if(state.pilot&&state.user&&(f.id==='pilot-consent'||f.id==='pilot-marketing')){
+        const {version,user,settings}=f.dataset
+        const aceptar=f.id==='pilot-consent'
+        const body=aceptar?acuerdosPiloto(b,role()==='provider',version,settings):{version,marketing:b.legal_marketing==='on'}
+        try{await api(aceptar?'/api/pilot/consent':'/api/pilot/marketing',{...body,expected_user_id:user})}
+        catch(error){
+          if([403,409].includes(error.status)){modal.close();await refresh()}
+          throw error
+        }
+        if(!aceptar)modal.close()
+        await refresh()
+        toast(aceptar?'Guardamos tu aceptación.':'Guardamos tu preferencia de promociones.')
+        return
+      }
       if(f.id==='zones'){zoneId=b.zone_id;modal.close();return refresh()}
       if(f.id==='auth') return signedIn((await api('/api/'+f.dataset.kind,b)).user)
       if(f.id==='request'){

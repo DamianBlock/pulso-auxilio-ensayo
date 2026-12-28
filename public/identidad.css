@@ -32,3 +32,30 @@
 @media(min-width:720px){
   .id-demo { grid-template-columns: minmax(0,1fr) auto; align-items: center; }
 }
+
+/* Acuerdos del piloto. El texto se lee en el mismo formulario, sin salir del alta. */
+.dg-pendientes { max-width: 610px; margin-inline: auto; }
+.dg-pendientes h1 { margin: 12px 0 6px; }
+.dg-legal { min-width: 0; border: 0; padding: 0; margin: 0; overflow-wrap: anywhere; }
+.dg-legal legend { padding: 0; font-size: 1.15rem; font-weight: 700; margin-bottom: 5px; }
+.dg-legal > small { display: block; margin-bottom: 10px; }
+.dg-clausula,.dg-legal > details { border-top: 1px solid var(--line); }
+.dg-clausula { padding-block: 4px 8px; }
+.dg-clausula h3 { margin: 12px 0 4px; }
+.dg-clausula .notice { margin-block: 4px; padding: 12px; }
+.dg-documento summary {
+  color: var(--green); min-height: 44px; padding-block: 10px; font-size: .95rem;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.dg-documento[open] > div { padding: 12px; background: var(--page); border-radius: 12px; margin-bottom: 8px; }
+.dg-documento h3 { font-size: 1rem; margin: 0 0 4px; }
+.dg-documento p { line-height: 1.55; font-size: .95rem; white-space: pre-line; }
+.dg-documento .link { min-height: 44px; }
+.dg-casilla {
+  display: grid; grid-template-columns: auto minmax(0,1fr); align-items: start;
+  gap: 10px; padding-block: 9px; min-height: 44px; font-size: .94rem; font-weight: 550; cursor: pointer;
+}
+.dg-casilla input[type=checkbox] { width: 22px; height: 22px; margin: 0; accent-color: var(--green); }
+.dg-casilla strong { color: var(--green); }
+dialog:has(.dg-legal) { grid-template-columns: minmax(0,1fr); }
+dialog:has(.dg-legal)[open] { grid-auto-rows: max-content; }

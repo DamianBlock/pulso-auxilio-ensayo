@@ -4,6 +4,77 @@ const guess={driver:'381 000 2101',provider:'381 000 2102',admin:'381 000 2100'}
 const password=(label,current=false)=>`<label>${label}<input name="password" type="password" required minlength="10" maxlength="128" placeholder="Mínimo 10 caracteres" autocomplete="${current?'current-password':'new-password'}"></label>`
 const token=(label,name)=>`<label>${label}<input name="${name}" required minlength="22" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false"></label>`
 
+const comunes=['terms','privacy']
+const dePrestador=['documentation','commercial','service']
+function documento(legal,key,esc){
+  const {title,sections}=legal.documents[key]
+  return `<details class="dg-documento"><summary>Leer ${esc(title)}</summary>
+    <div class="stack small">${sections.map(([heading,text])=>`<div><h3>${esc(heading)}</h3><p>${esc(text)}</p></div>`).join('')}
+      <button type="button" class="link" data-act="cerrar-texto">Cerrar documento</button>
+    </div></details>`
+}
+function casilla(legal,key,esc,checked=false){
+  const optional=key==='marketing'
+  return `<label class="dg-casilla"><input type="checkbox" name="legal_${key}" autocomplete="off"${optional?(checked?' checked':''):' required'}>
+    <span>${esc(legal.statements[key])}${optional?' <strong>(Opcional)</strong>':''}</span></label>`
+}
+function tarifas(terms,money){
+  const promocion=Date.parse(terms.promo_until)>Date.now()
+  const comision=terms.commission_enabled?String(terms.commission_bps/100).replace('.',',')+' %':'desactivada'
+  const pausa=terms.commission_enabled&&promocion?'Suspendida hasta el '+new Date(terms.promo_until).toLocaleString('es-AR',{timeZone:'America/Argentina/Tucuman'})+' (hora argentina).':''
+  return `<p class="notice"><b>Tarifas de prueba</b><br>Alta ${money(terms.registration_cents)} · Mensualidad ${money(terms.monthly_cents)}<br>
+    Comisión ${comision}. ${pausa} Se excluyen repuestos y materiales. Sin pagos reales.</p>`
+}
+export function documentosPiloto({legal},provider,esc){
+  const keys=provider?[...comunes,'commercial','service']:comunes
+  return `<div class="dg-legal"><small>Versión ${esc(legal.version)}</small>
+    ${keys.map(key=>documento(legal,key,esc)).join('')}</div>`
+}
+function condiciones(state,provider,esc,money){
+  const {legal}=state
+  const required=key=>`<div class="dg-clausula">${documento(legal,key,esc)}${casilla(legal,key,esc)}</div>`
+  return `<fieldset class="dg-legal"><legend>Acuerdos del piloto</legend>
+    <small>Versión ${esc(legal.version)} · Solo para esta simulación. Leé los documentos y marcá las casillas obligatorias.</small>
+    ${comunes.map(required).join('')}
+    ${provider?`<div class="dg-clausula"><h3>Como prestador</h3><small>Usá únicamente documentos de ejemplo.</small>
+      ${casilla(legal,'documentation',esc)}${tarifas(state.settings,money)}</div>
+      ${required('commercial')}${required('service')}`:''}
+    <div class="dg-clausula">${casilla(legal,'marketing',esc)}<small>Podés cambiar esta opción desde tu cuenta. Durante la prueba no enviamos publicidad.</small></div>
+  </fieldset>`
+}
+export function pendientesPiloto(state,esc,money){
+  const {user,legal}=state
+  return `<section class="card stack dg-pendientes">
+    <div><span class="badge">${names[user.role]} · ${esc(user.name)}</span><h1>Antes de continuar</h1>
+    <p>Tu cuenta ya está creada. Para seguir usando DaleGo, revisá y aceptá los acuerdos vigentes.</p></div>
+    <form id="pilot-consent" class="stack" method="post" data-version="${esc(legal.version)}"
+      data-user="${esc(user.id)}" data-settings="${esc(legal.settings_at)}">
+      ${condiciones(state,user.role==='provider',esc,money)}
+      <button type="submit" class="btn">Aceptar y continuar</button>
+      <button type="button" class="btn secondary" data-act="logout">Salir sin aceptar</button>
+    </form></section>`
+}
+export function preferenciasPiloto(state,esc){
+  const {legal,user}=state
+  return `<form id="pilot-marketing" class="stack" method="post" data-user="${esc(user.id)}" data-version="${esc(legal.version)}">
+    ${legal.accepted_at?`<p>Registramos tu aceptación el ${esc(new Date(legal.accepted_at).toLocaleString('es-AR',{timeZone:'America/Argentina/Tucuman'}))} (hora argentina).</p>`:''}
+    ${documentosPiloto(state,user.role==='provider',esc)}
+    <div><h3>Promociones y novedades</h3>${casilla(legal,'marketing',esc,legal.marketing)}
+    <small>Para retirar tu autorización, desmarcá la casilla y guardá. Esta elección no cambia los avisos de tus pedidos.</small></div>
+    <button class="btn" type="submit">Guardar preferencia</button>
+  </form>`
+}
+// Enviamos la versión que vio la persona, aun si se actualizó la app mientras leía.
+export function acuerdosPiloto(fields,provider,version,settingsAt){
+  const legal={version}
+  const keys=provider?[...comunes,...dePrestador,'marketing']:[...comunes,'marketing']
+  for(const key of keys){
+    legal[key]=fields['legal_'+key]==='on'
+    delete fields['legal_'+key]
+  }
+  if(provider)legal.settings_at=settingsAt
+  return legal
+}
 export function accesoPiloto({modo,tipoApp,api,signedIn,dialog,state,toast,esc,money,modal}){
   const role=roles[tipoApp]||'admin'
   const signup=modo==='register',login=modo==='login',reset=modo==='recuperar',invite=modo==='invitar'
@@ -25,8 +96,7 @@ export function accesoPiloto({modo,tipoApp,api,signedIn,dialog,state,toast,esc,m
   const credentials=`${identity}${tel}${mail?mailFields:''}
     ${reset?token('Código privado de recuperación','recovery'):''}
     ${password(reset?'Contraseña nueva':'Contraseña',login)}
-    ${provider?`<small>Simulación sin pagos reales. Alta ${money(terms.registration_cents)} · mensualidad ${money(terms.monthly_cents)}. Comisión ${terms.commission_enabled&&!(Date.parse(terms.promo_until)>Date.now())?String(terms.commission_bps/100).replace('.',',')+' %':'desactivada'} sobre servicios, sin repuestos ni materiales.</small>`:''}
-    ${paid?`<label class="inline"><input type="checkbox" name="terms_at" value="${esc(terms.updated_at)}" required>Acepto las tarifas de prueba.</label>`:''}`
+    ${signup?condiciones(state,provider,esc,money):''}`
   const title=heading[modo]+(signup||login||reset?' · '+names[role]:'')
   dialog(title,`<form class="stack" method="post" data-pilot-auth>
     ${invite?`<label>Perfil de la invitación<select name="role" required><option value="driver">Cliente</option><option value="provider">Conductor · Prestador</option></select></label>
@@ -72,7 +142,11 @@ export function accesoPiloto({modo,tipoApp,api,signedIn,dialog,state,toast,esc,m
     modal.addEventListener('cancel',stop)
     try{
       const body=Object.fromEntries(new FormData(form))
-      if(signup)body.role=role
+      if(signup){
+        body.role=role
+        body.legal=acuerdosPiloto(body,provider,state.legal.version,state.legal.settings_at)
+        if(paid&&body.legal.commercial)body.terms_at=body.legal.settings_at
+      }
       for(const key of ['invitation','recovery','email','pin'])if(body[key])body[key]=body[key].trim()
       if(send){
         const {invitation,email,phone}=body
