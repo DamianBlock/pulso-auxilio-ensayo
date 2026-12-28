@@ -16,19 +16,36 @@ function fields(body,allowed){
   check(Object.keys(body).every(key=>allowed.includes(key)),'Datos inesperados.')
 }
 export function pilotMail(env=process.env,send=globalThis.fetch){
-  const {RESEND_API_KEY:key,PILOT_MAIL_FROM:from}=env
+  // Solo se aceptan las credenciales del piloto. No recurrir a otra cuenta
+  // ni a un proveedor alternativo si se rechaza un envío.
+  const {DALEGO_BREVO_API_KEY:key,DALEGO_BREVO_FROM:from}=env
   if(!key&&!from)return null
-  check(key&&from,'Completá las dos variables de correo del piloto o quitá ambas.')
-  return async(email,pin,purpose)=>{
+  check(typeof key==='string'&&/^[!-~]{20,1024}$/.test(key)&&from,
+    'Revisá las dos variables de correo de DaleGo Piloto.')
+  const sender={email:emailOf(from),name:'DaleGo Piloto'}
+  return async(email,pin,purpose='signup')=>{
+    check(['signup','reset','link'].includes(purpose)&&typeof pin==='string'&&/^\d{8}$/.test(pin),'Código de correo no válido.')
+    const to=[{email:emailOf(email)}]
     const subject=purpose==='reset'?'Recuperá tu contraseña de DaleGo Piloto':
       purpose==='link'?'Vinculá tu correo a DaleGo Piloto':'Verificá tu correo para DaleGo Piloto'
-    const response=await send('https://api.resend.com/emails',{
-      method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
-      headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
-      body:JSON.stringify({from,to:[email],subject,
-        text:subject+'. Tu código de DaleGo Piloto es '+pin+'. Vence en 10 minutos. No lo compartas. Si no pediste este código, ignorá el mensaje.'})
-    })
-    if(!response.ok)throw new Error('Correo no disponible.')
+    const tag={signup:'alta',reset:'recuperacion',link:'vinculacion'}[purpose]
+    const textContent=subject+'\n\nTu código es '+pin+'. Vence en 10 minutos.\n'+
+      'Ingresalo solo en DaleGo Piloto. No lo compartas con nadie. Si no lo pediste, ignorá este mensaje.'
+    try{
+      const response=await send('https://api.brevo.com/v3/smtp/email',{
+        method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
+        headers:{'api-key':key,'Content-Type':'application/json',Accept:'application/json'},
+        body:JSON.stringify({sender,to,subject,textContent,tags:['dalego-piloto-'+tag]})
+      })
+      if(response.status===201){
+        const receipt=await response.json()
+        if(typeof receipt?.messageId==='string'&&receipt.messageId.trim())return
+      }else await response.body?.cancel()
+    }catch{
+      // El error original puede contener datos del envío. No propagarlo ni
+      // reenviar automáticamente un código tras un timeout.
+    }
+    throw new Error('Correo no disponible.')
   }
 }
 async function inviteKey(db,body,rol){

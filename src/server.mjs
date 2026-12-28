@@ -88,7 +88,7 @@ function limiter(){
     check(++record.count<=cap,'Demasiados intentos. Reintentá en un minuto.',429)
   }
 }
-export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,example=false,listen=true,publicOrigin='',admin,production=false,trial=false,consultasSha256,pilot=false,mail=pilot?pilotMail():null}={}){
+export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,example=false,listen=true,publicOrigin='',admin,production=false,trial=false,consultasSha256,pilot=false,mail=pilot&&production?pilotMail():null}={}){
   if(pilot)check(!trial&&!demo&&!example&&!admin&&publicOrigin.startsWith('https://')&&
     (production||(!listen&&filename===':memory:'&&url==='')),'El piloto requiere un entorno separado, sin perfiles públicos.')
   check(!example || demo,'El ejemplo solo está disponible en la demo.')
