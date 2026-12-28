@@ -1,5 +1,11 @@
 # Estado de DaleGo
 
+## Fotos de los 12 servicios · 28 de diciembre de 2026
+
+**1.0.0-pilot.9** · Diez imágenes ilustrativas nuevas generadas con IA y doce miniaturas WebP. Se conservan las imágenes de grúa y service en moto. Las miniaturas suman 155.938 bytes y usan carga diferida. La portada permite ver el catálogo sin iniciar sesión, sin mostrar tarifas ni el ingreso de administración. Cada foto abre el servicio en Cliente y la selección se conserva al ingresar y al pasar por los acuerdos. El pedido todavía requiere completar el formulario y confirmar el envío.
+
+Con Node 24.15.0 y SQLite descartable pasaron npm run check y las 181 pruebas de npm test. Se verificaron las imágenes de cada servicio, los filtros, el ingreso con y sin acuerdos pendientes y el rechazo de rutas inválidas. No se activó el GPS ni se generaron pedidos al elegir un servicio. Sin cambios en el esquema ni en los permisos.
+
 ## Service en moto y acceso de gestión · 28 de diciembre de 2026
 
 **1.0.0-pilot.8** · La portada muestra al prestador en ruta con la caja de herramientas. La pantalla de Conductor y el pedido de service muestran el trabajo en la calle. La grúa conserva su imagen en los traslados. Las nuevas imágenes ilustrativas de IA pesan 185.014 bytes en conjunto.
