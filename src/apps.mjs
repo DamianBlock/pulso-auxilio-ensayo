@@ -24,9 +24,20 @@ function manifiesto(tipo,pilot=false){
       ['any','maskable'].map(purpose=>({src:'/'+tipo+'-'+lado+'.png',sizes:lado+'x'+lado,type:'image/png',purpose})))}
 }
 export async function paginaApp(path,res,pilot=false){
+  // Solo se entrega la pantalla de ingreso. Los datos los sirve la API
+  // después de validar la sesión administrativa, el rol y los acuerdos.
+  const gestion=pilot&&(path==='/gestion/'||path==='/gestion')
+  if(gestion){
+    res.setHeader('X-Robots-Tag','noindex, nofollow')
+    if(path==='/gestion'){
+      res.writeHead(308,{Location:'/gestion/','Content-Type':'text/plain; charset=utf-8'})
+      res.end()
+      return true
+    }
+  }
   const recurso=/^\/(cliente|conductor)(\/|\/manifest\.webmanifest)?$/.exec(path)
   const general=path==='/'||path==='/index.html'
-  if(!general&&!recurso)return false
+  if(!general&&!recurso&&!gestion)return false
   const tipo=recurso?.[1]
   if(tipo&&!recurso[2]){
     res.writeHead(308,{Location:'/'+tipo+'/','Content-Type':'text/plain; charset=utf-8'})
@@ -45,7 +56,7 @@ export async function paginaApp(path,res,pilot=false){
       '<link rel="apple-touch-icon" href="/'+tipo+'-192.png"><link rel="manifest" href="/'+tipo+'/manifest.webmanifest">':'')
   if(pilot)html=html.replace('</head>','<link rel="stylesheet" href="/piloto.css">\n</head>')
     .replace('<body>','<body class="piloto">')
-  if(pilot&&!tipo)html=html.replace(/<title>[^<]+<\/title>/,'<title>DaleGo Piloto</title>')
+  if(pilot&&!tipo)html=html.replace(/<title>[^<]+<\/title>/,gestion?'<title>Gestión · DaleGo Piloto</title>':'<title>DaleGo Piloto</title>')
   if(tipo)html=html.replace(/<title>[^<]+<\/title>/,'<title>'+manifiesto(tipo,pilot).name+'</title>')
     .replace('href="/mark.svg" type="image/svg+xml"','href="/'+tipo+'-192.png" type="image/png"')
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})

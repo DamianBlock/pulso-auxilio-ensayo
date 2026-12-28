@@ -19,7 +19,7 @@ const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg
 const assets=new Set(['index.html','style.css','app.js','acceso-piloto.js','detail.js','panels.js','panels.css','auxilio.svg','mark.svg','manifest.webmanifest','sw.js','icons.js','icon-180.png','icon-192.png','icon-512.png',
   'motivos.js','motivos.css','mapa.js','mapa.css','ubicacion.js','traslado.js','traslado.css','identidad.js','identidad.css','comparar.css','consultas.js','consultas.css',
   'instalar.js','instalar.css','cliente-192.png','cliente-512.png','conductor-192.png','conductor-512.png',
-  'inicio-piloto.js','piloto.css','mecanica-v1.webp','grua-v1.webp','moto-v1.webp'])
+  'inicio-piloto.js','piloto.css','mecanica-v1.webp','grua-v1.webp','moto-v1.webp','moto-ruta-v1.webp','moto-service-v1.webp'])
 const accountPaths=['/api/login','/api/register','/api/demo','/api/logout']
 function protect(res,secure){
   res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://photon.komoot.io https://router.project-osrm.org")
