@@ -101,7 +101,8 @@ export async function state(db,user,demo){
 }
 let active=0
 export async function auth(options){
-  const limited=options.pilot&&['/api/login','/api/register','/api/pilot/recover','/api/pilot/recovery-code'].includes(options.path)
+  const limited=options.pilot&&['/api/login','/api/register','/api/pilot/recover','/api/pilot/recovery-code',
+    '/api/pilot/link-email','/api/pilot/recover-email'].includes(options.path)
   if(limited){
     check(active<2,'Reintentá en unos segundos.',429)
     active++

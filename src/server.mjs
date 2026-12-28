@@ -17,10 +17,12 @@ import {consultas,purgarConsultas} from './consultas.mjs'
 
 const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',webmanifest:'application/manifest+json',png:'image/png',webp:'image/webp'}
 const assets=new Set(['index.html','style.css','app.js','acceso-piloto.js','detail.js','panels.js','panels.css','auxilio.svg','mark.svg','manifest.webmanifest','sw.js','icons.js','icon-180.png','icon-192.png','icon-512.png',
+  'mostrar-clave.js',
   ...Object.keys(SERVICES).map(key=>key+'-mini-v1.webp'),
   ...Object.keys(SERVICES).filter(key=>!['tow','maintenance'].includes(key)).map(key=>key+'-v1.webp'),
   'motivos.js','motivos.css','mapa.js','mapa.css','ubicacion.js','traslado.js','traslado.css','identidad.js','identidad.css','comparar.css','consultas.js','consultas.css',
   'instalar.js','instalar.css','cliente-192.png','cliente-512.png','conductor-192.png','conductor-512.png',
+  'gestion-192.png','gestion-512.png',
   'inicio-piloto.js','piloto.css','mecanica-v1.webp','grua-v1.webp','moto-v1.webp','moto-ruta-v1.webp','moto-service-v1.webp'])
 const accountPaths=['/api/login','/api/register','/api/demo','/api/logout']
 function protect(res,secure){
@@ -191,7 +193,8 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
           if(path==='/api/state'&&method==='GET'){
             // Hasta confirmar, no exponer la ficha, los vínculos ni zonas inactivas.
             const view=await state(tx,choice?user:null,false)
-            return {...view,user,pilot:true,pilotMail:!!mail,legal:legalState(user,choice,view.settings)}
+            const pilotVerified=!!(user&&choice&&mail&&await tx.get('SELECT 1 AS ok FROM pilot_verified WHERE user_id=?',user.id))
+            return {...view,user,pilot:true,pilotMail:!!mail,pilotVerified,legal:legalState(user,choice,view.settings)}
           }
           if(user)requireAcceptance(choice)
         }
@@ -233,6 +236,9 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
       if(visitCookie)res.setHeader('Set-Cookie',visitCookie)
       send(res,response)
     }catch(err){
+      if(pilot&&err.status===503&&['/api/pilot/email','/api/pilot/link-email'].includes(req.url.split('?')[0])&&!res.headersSent){
+        return send(res,{error:'No pudimos enviar el correo. Esperá un minuto y volvé a intentarlo.'},503)
+      }
       const status=Number.isInteger(err.status)&&err.status>=400&&err.status<500?err.status:500
       if(status===500) console.error('Error interno',err.code||err.name,err.stack?.split('\n')[1])
       if(!res.headersSent) send(res,{error:status===500?'No se pudo completar la operación.':err.message},status)

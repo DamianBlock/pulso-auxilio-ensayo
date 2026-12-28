@@ -1,8 +1,10 @@
 import {createHash,randomBytes,randomInt} from 'node:crypto'
 import {check,now,phone} from './util.mjs'
 import {lastChoice,requireAcceptance} from './consentimiento.mjs'
+import {requestReset,resetByMail,linkEmail} from './correo-piloto.mjs'
 
-export const pilotAccountPaths=['/api/pilot/invite','/api/pilot/recovery-code','/api/pilot/recover','/api/pilot/email']
+const mailPaths=['/api/pilot/recovery-email','/api/pilot/recover-email','/api/pilot/link-email']
+export const pilotAccountPaths=['/api/pilot/invite','/api/pilot/recovery-code','/api/pilot/recover','/api/pilot/email',...mailPaths]
 const digest=value=>createHash('sha256').update(value).digest('hex')
 const token=()=>randomBytes(24).toString('base64url')
 const future=ms=>new Date(Date.now()+ms).toISOString()
@@ -17,12 +19,14 @@ export function pilotMail(env=process.env,send=globalThis.fetch){
   const {RESEND_API_KEY:key,PILOT_MAIL_FROM:from}=env
   if(!key&&!from)return null
   check(key&&from,'Completá las dos variables de correo del piloto o quitá ambas.')
-  return async(email,pin)=>{
+  return async(email,pin,purpose)=>{
+    const subject=purpose==='reset'?'Recuperá tu contraseña de DaleGo Piloto':
+      purpose==='link'?'Vinculá tu correo a DaleGo Piloto':'Verificá tu correo para DaleGo Piloto'
     const response=await send('https://api.resend.com/emails',{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
       headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
-      body:JSON.stringify({from,to:[email],subject:'Verificá tu correo para DaleGo Piloto',
-        text:'Tu código de DaleGo Piloto es '+pin+'. Vence en 10 minutos. Si no pediste este código, ignorá el mensaje.'})
+      body:JSON.stringify({from,to:[email],subject,
+        text:subject+'. Tu código de DaleGo Piloto es '+pin+'. Vence en 10 minutos. No lo compartas. Si no pediste este código, ignorá el mensaje.'})
     })
     if(!response.ok)throw new Error('Correo no disponible.')
   }
@@ -37,29 +41,43 @@ function emailOf(value){
   check(typeof value==='string'&&value.length<=254&&/^[a-zA-Z0-9_.+%-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,63}$/.test(value),'Revisá el correo.')
   return value.toLowerCase()
 }
-// Un código queda ligado a la invitación, al correo y al teléfono. La dirección en
-// claro se usa únicamente para el envío que solicitó el invitado.
-const challenge=(body,code)=>digest([body.invitation,emailOf(body.email),phone(body.phone),code].join('|'))
+// El alta pública reutiliza el vencimiento y borrado en cascada de pilot_mail.
+// El separador nunca es válido en una invitación. Este identificador interno
+// no se devuelve al navegador ni sirve como credencial sin verificar el correo.
+function signupKey(body,rol){
+  check((rol==='driver'||rol==='provider')&&body.role===rol,noInvite,403)
+  return digest(['alta',rol,emailOf(body.email)].join('|'))
+}
+const challenge=(body,code)=>digest([body.invitation,body.role,emailOf(body.email),phone(body.phone),code].join('|'))
 async function startMail(db,body,rol,mail){
   check(mail,'No se habilitó el correo en este piloto.',403)
   fields(body,['invitation','role','email','phone'])
   const email=emailOf(body.email),pin=String(randomInt(10000000,100000000))
   const value=challenge(body,pin)
   await db.transaction(async tx=>{
-    const key=await inviteKey(tx,body,rol)
+    const open=body.invitation===undefined
+    const key=open?signupKey(body,rol):await inviteKey(tx,body,rol)
+    if(open)await tx.run('DELETE FROM pilot_invites WHERE expires_at<=?',now())
     const last=await tx.get('SELECT sent,sent_at FROM pilot_mail WHERE token_hash=?',key)
-    check(!last||last.sent<5,'Llegaste al límite de envíos. Solicitá otra invitación.',429)
+    check(!last||last.sent<5,open?'Llegaste al límite de envíos. Probá en una hora.':'Llegaste al límite de envíos. Solicitá otra invitación.',429)
     check(!last||last.sent_at<=future(-60000),'Esperá un minuto antes de volver a pedir el código.',429)
-    await tx.run('DELETE FROM pilot_mail WHERE token_hash=?',key)
+    if(open){
+      if(last)await tx.run('DELETE FROM pilot_invites WHERE token_hash=?',key)
+      await tx.run('INSERT INTO pilot_invites(token_hash,role,expires_at) VALUES (?,?,?)',key,rol,future(3600000))
+    }else await tx.run('DELETE FROM pilot_mail WHERE token_hash=?',key)
     await tx.run('INSERT INTO pilot_mail(token_hash,challenge,expires_at,sent_at,sent,attempts) VALUES (?,?,?,?,?,?)',
       key,value,future(600000),now(),(last?.sent||0)+1,0)
   })
   try{await mail(email,pin)}
-  catch{check(false,'No pudimos enviar el correo. Volvé a intentarlo más tarde.',503)}
+  catch{
+    await db.run('UPDATE pilot_mail SET attempts=5 WHERE token_hash=? AND challenge=?',
+      body.invitation===undefined?signupKey(body,rol):digest(body.invitation),value)
+    check(false,'No pudimos enviar el correo. Volvé a intentarlo más tarde.',503)
+  }
   return {sent:true}
 }
 export async function prepareInvite(db,body,rol,mail){
-  const key=await inviteKey(db,body,rol)
+  const key=mail&&body.invitation===undefined?signupKey(body,rol):await inviteKey(db,body,rol)
   if(!mail)return {key}
   check(typeof body.pin==='string'&&/^\d{8}$/.test(body.pin),noMail,403)
   const proof=challenge(body,body.pin)
@@ -116,6 +134,17 @@ export async function pilotAccount({db,path,body,req,cookieName,rol,mail},{curre
     check(!rol||user.role===rol,'Cuenta de otra aplicación.',403)
     requireAcceptance(await lastChoice(conn,user))
     return user
+  }
+  if(mailPaths.includes(path)){
+    check(mail,'No se habilitó el correo en este piloto.',403)
+    check(['admin','driver','provider'].includes(rol),'Aplicación no disponible.',403)
+    const request=path==='/api/pilot/recovery-email'
+    fields(body,request?['email']:['email','password','pin'])
+    const email=emailOf(body.email)
+    const ctx={db,rol,email,emailHash:digest(email),mail,body}
+    if(request)return requestReset(ctx)
+    if(path==='/api/pilot/recover-email')return resetByMail(ctx,hash,newRecovery)
+    return linkEmail(ctx,actor,matches)
   }
   if(path==='/api/pilot/invite'){
     return db.transaction(async tx=>{
