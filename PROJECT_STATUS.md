@@ -1,5 +1,13 @@
 # Estado de DaleGo
 
+## Diseño móvil del piloto privado · 28 de diciembre de 2026
+
+**1.0.0-pilot.7** · Tres imágenes ilustrativas de IA comprimidas en WebP. El inicio prioriza el pedido en curso. Los cuatro atajos dejan el motivo editable, con acceso al catálogo completo y al service a domicilio. El GPS es opcional y el traslado mantiene origen y destino separados. El cliente puede comparar presupuestos por precio, demora y calificación.
+
+El prestador puede pausar pedidos, ver la distancia de los pedidos cercanos, cotizar y seguir los asignados. El resumen de hoy y de la semana en Tucumán toma los totales contratados y las comisiones registradas de la propia cuenta. Los importes son simulados, antes de gastos, y no acreditan cobros.
+
+Verificación local con Node 24.15.0 y SQLite en memoria. Pasaron npm run check y npm test (173 pruebas). Incluye el recorrido con dos sesiones independientes, motivos, GPS simulado, grúa, presupuestos, comisiones y aislamiento entre prestadores. Sin cambios de esquema. Queda la prueba física de GPS e instalación en dos celulares. Usar datos de ejemplo.
+
 ## Aceptaciones del piloto privado · 28 de diciembre de 2026
 
 - El registro por invitación de Cliente, Conductor y Administración exige términos y privacidad. Conductor también confirma documentación de prueba, tarifas y comisiones, y condiciones de prestación. No se marcan casillas por defecto.
