@@ -1,5 +1,14 @@
 # API de DaleGo · piloto 1.0
 
+## DaleGo Piloto privado · acuerdos
+
+En el piloto, `GET /api/state` entrega `legal` con los documentos, las declaraciones, la versión, la fecha de las tarifas (`settings_at`), `pending`, `accepted_at` y la preferencia de promociones. Una sesión con `pending: true` no puede operar. La aceptación se exige por cuenta y edición, también al restaurar cookies anteriores.
+
+- `POST /api/register` incorpora un objeto `legal` con `version`, `terms: true`, `privacy: true` y `marketing` booleano (falso si no se marcó). El prestador incluye `documentation: true`, `commercial: true`, `service: true` y `settings_at`. Se conserva `terms_at` a nivel de registro para altas o abonos con importe.
+- `POST /api/pilot/consent` recibe directamente los mismos campos de `legal` y `expected_user_id` de la sesión pendiente. Rechaza la repetición, el cambio de cuenta o versión y tarifas obsoletas con 409.
+- `POST /api/pilot/marketing` recibe `expected_user_id`, `version` y el booleano `marketing`. Solo registra cambios efectivos de la propia cuenta ya habilitada.
+- Ambos POST requieren el origen, canal y sesión correctos. El servidor toma el titular de la sesión. El identificador esperado solo evita aplicar la elección a otra persona si se cambia de sesión en otra pestaña. No se admite ningún identificador de terceros.
+
 Esta referencia describe el servidor de `src/server.mjs`. El cliente web usa el mismo origen. Para ensayar en memoria, ejecutá `npm run demo` si querés empezar sin pedidos o `npm run ejemplo` para comparar dos propuestas por cada pedido ficticio de auto o moto. Abrí `http://127.0.0.1:4310`. Cada perfil necesita su propia sesión para probar intercambios simultáneos. Dos pestañas del mismo perfil de navegador comparten cookies.
 
 ## Contrato HTTP

@@ -1,5 +1,16 @@
 # Estado de DaleGo
 
+## Aceptaciones del piloto privado · 28 de diciembre de 2026
+
+- El registro por invitación de Cliente, Conductor y Administración exige términos y privacidad. Conductor también confirma documentación de prueba, tarifas y comisiones, y condiciones de prestación. No se marcan casillas por defecto.
+- Las cuentas anteriores tienen que decidir al entrar, incluso con una sesión restaurada. Pueden salir sin aceptar. El servidor impide el acceso a las funciones de la cuenta hasta que confirmen. Se conservan la salida y la recuperación de acceso. La promoción es opcional y se cambia desde la inicial de la cuenta → Términos y privacidad. El piloto no envía publicidad.
+- La migración 007 de SQLite y PostgreSQL incorpora constancias inmutables y un historial separado de elecciones promocionales. Guarda las frases de las casillas, los documentos, la fecha UTC, el perfil y la configuración comercial aplicable. Cada cambio de los textos genera otra versión. No se asignan aceptaciones retroactivas.
+- Esta entrega es para simulación con datos de ejemplo. Antes de utilizar información real, completar identidad y domicilio del responsable, canal formal de contacto y plazos de conservación, y revisar las transferencias internacionales y los textos con asesoramiento legal.
+
+Con Node 24.15.0 en Windows pasaron `npm run check` y las 163 pruebas de `npm test`, con SQLite descartable. En una rama temporal de Neon se verificaron la migración 007, el alta de constancias de dos perfiles y el historial de elecciones con el rol de aplicación. La rama temporal fue eliminada. La prueba automática usa dos sesiones independientes. Falta validar este recorrido en celulares físicos.
+
+## Historial anterior
+
 **26 de diciembre de 2026 · 1.0.0-pilot.4 · Ensayo con datos ficticios.** Antes de continuar, leé [DECISIONS.md](DECISIONS.md) y [AGENTS.md](AGENTS.md). La [guía de inicio](README.md) permite probar los tres roles.
 
 ## Formulario de auxilio · 26 de diciembre

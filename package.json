@@ -1,6 +1,6 @@
 {
   "name":"dalego-piloto",
-  "version":"1.0.0-pilot.5",
+  "version":"1.0.0-pilot.6",
   "dependencies":{"pg":"8.16.3"},
   "private":true,
   "type":"module",
