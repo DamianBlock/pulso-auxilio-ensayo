@@ -1,12 +1,20 @@
 # Estado de DaleGo
 
+## Correo transaccional con Brevo · 28 de diciembre de 2026
+
+**1.0.0-pilot.11** · El servidor de DaleGo Piloto usa la API HTTPS de Brevo para el alta, la vinculación de una cuenta anterior y la recuperación de contraseña. Se actualizó el aviso de privacidad, de modo que las cuentas anteriores deben revisar la nueva versión. Se conservan los permisos de Gestión, la aprobación de prestadores, la vigencia del código por diez minutos y los respaldos. No se requieren migraciones.
+
+Configurá juntas DALEGO_BREVO_API_KEY y DALEGO_BREVO_FROM en el entorno del servicio. El remitente es una dirección verificada sin nombre ni corchetes. Usá una clave propia con los permisos mínimos necesarios para enviar correo transaccional. Los envíos llevan el nombre DaleGo Piloto y una etiqueta por propósito. La cuenta del proveedor comparte el cupo, los permisos de red y el historial entre sus claves. No se usan credenciales genéricas ni las de Resend. Sin ambas variables siguen disponibles la invitación y el respaldo. Una configuración parcial impide el arranque. Si Brevo rechaza un envío, se invalida el código. La recuperación conserva su respuesta genérica para proteger la privacidad.
+
+Pruebas locales con Node 24.15.0, SQLite descartable y variables ficticias presentes. Pasaron npm run check y las 208 pruebas de npm test sin omisiones. Se verificaron los tres mensajes, los errores del proveedor, el alta sin invitación, el cambio de contraseña y la invalidación de sesión y código. Estas pruebas usan un proveedor simulado. La aceptación de una solicitud por la API no acredita entrega en la casilla.
+
 ## Acceso y aplicación de Gestión · 28 de diciembre de 2026
 
 **1.0.0-pilot.10** · Cliente y Conductor ofrecen Registrarme. Con el envío habilitado, el alta exige un código por correo y los acuerdos del perfil. Cada correo verificado corresponde a una sola cuenta. El prestador debe completar su ficha y recibir aprobación. El alta del único titular de Gestión sigue protegida con una invitación privada. Los textos actualizados se vuelven a presentar a las cuentas anteriores.
 
 La recuperación con correo verificado usa un código de ocho dígitos por diez minutos y hasta cinco intentos. Al cambiar la contraseña se invalidan las sesiones y el respaldo anterior. Para vincular un correo a una cuenta previa, ingresá, tocá tu inicial y elegí «Vincular correo de recuperación». Los códigos pendientes de vinculación y recuperación se pierden si se reinicia la instancia. Las contraseñas tienen un control para mostrarlas u ocultarlas.
 
-Para activar el correo, configurá juntas RESEND_API_KEY y PILOT_MAIL_FROM en el entorno del servidor. Usá una clave exclusiva de envío y un remitente del dominio verificado. Sin ambas variables se mantienen las invitaciones y los códigos de respaldo. La configuración parcial impide iniciar. Nunca guardes la clave en el repositorio.
+La integración inicial con Resend quedó en pausa en la versión 1.0.0-pilot.11.
 
 Gestión tiene manifiesto e íconos propios en /gestion/ y ofrece instalación cuando el navegador la admite. Requiere conexión y sesión de administración. No se agregó un enlace público de gestión ni se cambiaron los esquemas.
 
