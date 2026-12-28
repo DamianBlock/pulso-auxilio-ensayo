@@ -3,22 +3,34 @@ import {opcionesApps} from './instalar.js'
 
 const fotos={
   mecanica:['mecanica-v1','Mecánico revisando la batería de un auto'],
-  moto:['moto-v1','Prestador con su moto y sus herramientas para el service a domicilio'],
+  ruta:['moto-ruta-v1','Técnico en moto por la ruta con su caja de herramientas trasera'],
+  service:['moto-service-v1','Mecánico que llegó en moto haciendo un service en la calle'],
   grua:['grua-v1','Grúa de plataforma trasladando un auto']
 }
 function foto(key){
   const [nombre,alt]=fotos[key]
-  return `<img class="dg-foto" src="/${nombre}.webp" width="1080" height="${key==='moto'?540:539}" alt="${alt}" fetchpriority="high">`
+  return `<img class="dg-foto" src="/${nombre}.webp" width="1080" height="${nombre.startsWith('moto-')?540:539}" alt="${alt}" fetchpriority="high">`
+}
+
+export function portadaGestion(activar=false){
+  return `<section class="card dg-gestion">
+    <strong>${icon('shield',21)} Acceso del titular</strong>
+    <h1>Gestión de DaleGo</h1>
+    <p>Invitá clientes y prestadores, revisá la documentación de prueba y administrá la cobertura, las comisiones y las incidencias.</p>
+    ${activar?'<p>La activación se hace una sola vez con el código privado del titular.</p><button type="button" class="btn" data-act="register">Activar mi cuenta de administración</button>':''}
+    <button type="button" class="btn ${activar?'secondary':'dark'}" data-act="login">Ingresar al panel ${icon('arrow',18)}</button>
+    <a class="back" href="/">Volver al sitio principal</a>
+  </section>`
 }
 
 export function portadaPiloto(tipo){
   const prestador=tipo==='conductor', sitio=!tipo
   const titulo=sitio?'Auxilio y service para autos y motos':prestador?'Recibí pedidos y enviá presupuestos':'Pedí auxilio para tu auto o moto'
-  const descripcion=sitio?'Abrí Cliente en un celular y Conductor en el otro. Probá el recorrido desde el pedido hasta la asistencia.':
-    prestador?'Elegí tu zona y los servicios que ofrecés. También podés ir en moto a hacer un service.':
+  const descripcion=sitio?'Un mecánico en moto, una gomería móvil o una grúa. Elegí el servicio que necesitás y compará presupuestos.':
+    prestador?'¿Hacés service en moto? Elegí tu zona y los trabajos que ofrecés. También hay pedidos para móviles de auxilio y grúas.':
     'Marcá dónde estás y elegí quién te asiste según el precio, la demora y las calificaciones.'
   return `<section class="dg-bienvenida">
-    <div class="dg-portada-foto">${foto(sitio?'grua':prestador?'moto':'mecanica')}</div>
+    <div class="dg-portada-foto${sitio?' dg-ruta':''}">${foto(sitio?'ruta':prestador?'service':'mecanica')}</div>
     <div class="dg-presentacion">
       <strong>${icon(sitio?'pin':prestador?'mechanic':'car',19)} ${sitio?'Tucumán':prestador?'DaleGo Conductor':'DaleGo Cliente'}</strong>
       <h1>${titulo}</h1><p>${descripcion}</p>
@@ -28,11 +40,7 @@ export function portadaPiloto(tipo){
       </div>`}
     </div>
   </section>
-  ${sitio?opcionesApps():''}
-  ${sitio?`<section class="group card dg-admin"><div><h2>Administración</h2>
-    <p>Invitá participantes y revisá las fichas de los prestadores.</p></div>
-    <div class="dg-ingreso"><button class="btn dark" data-act="login">Ingresar al panel</button>
-    <button class="btn secondary" data-act="register">Activar mi cuenta de administración</button></div></section>`:
+  ${sitio?opcionesApps(true):
     `<details class="dg-guia"><summary>Cómo probar ${prestador?'como conductor':'como cliente'}</summary>
     <p>${prestador?'Completá Mi ficha y esperá la habilitación. Activá tu disponibilidad y elegí la misma localidad y el mismo servicio que el cliente.':
       'Elegí un servicio y una localidad que cubra el prestador. Dejá abierto el pedido para recibir su presupuesto.'}</p>
@@ -79,6 +87,6 @@ export function inicioCliente({state,esc},zone,current,rows,catalog,precios){
 }
 
 export function cabeceraPedido(service,label){
-  const image=service==='tow'?'grua':service==='maintenance'?'moto':null
+  const image=service==='tow'?'grua':service==='maintenance'?'service':null
   return image?`<div class="dg-portada-pedido">${foto(image)}<h1>${label}</h1></div>`:`<h1>${label}</h1>`
 }

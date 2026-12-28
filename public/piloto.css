@@ -7,6 +7,7 @@
 .dg-bienvenida{display:grid;grid-template-columns:minmax(0,45fr) minmax(0,55fr);background:var(--ink);border-radius:25px;overflow:hidden;color:white}
 .dg-foto{display:block;object-fit:cover;width:100%;height:100%}
 .dg-portada-foto{grid-area:1/2;min-height:275px;position:relative}
+.dg-portada-foto.dg-ruta::before{content:"";display:block;aspect-ratio:2/1}
 .dg-portada-foto img,.dg-escena img{position:absolute;inset:0}
 .dg-presentacion{grid-area:1/1;padding:clamp(24px,3vw,40px);align-self:center}
 .dg-presentacion>strong{display:flex;align-items:center;gap:8px;font-weight:670;color:var(--lime);font-size:.95rem}
@@ -14,9 +15,10 @@
 .dg-presentacion p{color:#edf3fa;max-width:42ch;line-height:1.45}
 .dg-ingreso{display:flex;flex-wrap:wrap;gap:10px;color:var(--ink);margin-top:19px}
 .dg-ingreso .btn{min-height:49px;padding:11px 16px;flex:auto}
-.dg-admin{display:flex;align-items:center;justify-content:space-between;gap:20px}
-.piloto .dg-admin h2{margin:0 0 5px;font-size:1.25rem}
-.dg-admin .dg-ingreso{margin:0}
+.dg-gestion{max-width:490px;margin:clamp(10px,7vh,72px) auto;display:grid;gap:16px;padding:clamp(20px,4vw,36px)}
+.dg-gestion>strong{display:flex;align-items:center;gap:9px;font-size:.95rem}
+.dg-gestion h1{margin:0;font-size:clamp(1.7rem,6vw,2.2rem)}
+.dg-gestion .back{justify-self:center}
 .dg-guia{padding:10px 0 14px}
 .dg-guia summary,.dg-catalogo summary{min-height:48px;padding:13px 0}
 .dg-guia p{max-width:72ch;margin-bottom:8px}
@@ -64,7 +66,6 @@
 .piloto .jump-map{min-width:105px;justify-content:center}
 @media(max-width:940px){
   .dg-bienvenida{grid-template-columns:1fr 1fr}
-  .dg-admin{align-items:stretch;flex-direction:column;gap:14px}
   .dg-urgente{gap:17px}
   .dg-urgente:not(.dg-con-pedido){grid-template-columns:minmax(0,4fr) minmax(0,5fr)}
   .dg-atajo{padding:12px}
@@ -101,7 +102,6 @@
   .dg-portada-pedido h1{font-size:1.4rem}
   .dg-localizar{display:grid;grid-template-columns:1fr;gap:6px}
   .dg-localizar .btn{width:100%}
-  .piloto .dg-admin{margin-top:16px}
 }
 @media(max-width:410px){
   .dg-acciones h1{font-size:1.47rem}

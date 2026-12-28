@@ -1,5 +1,5 @@
 import {icon,serviceBike} from './icons.js'
-import {portadaPiloto,inicioCliente,motivoRapido,cabeceraPedido} from './inicio-piloto.js'
+import {portadaPiloto,portadaGestion,inicioCliente,motivoRapido,cabeceraPedido} from './inicio-piloto.js'
 export {portadaPiloto}
 import {detail,labels,vehicleLabel,cancelJob,ordenarPropuestas,confirmarPropuesta} from './detail.js'
 import {motivosHTML,conectarMotivos,refrescarMotivos} from './motivos.js'
@@ -13,6 +13,8 @@ import {bloquePortada,conectarConsultas,informeConsultas,conectarInforme} from '
 import {iniciarInstalacion,opcionesApps,barraInstalacion,conectarInstalacion} from './instalar.js'
 import {accesoPiloto,acuerdosPiloto,documentosPiloto,pendientesPiloto,preferenciasPiloto} from './acceso-piloto.js'
 const tipoApp=({'/cliente/':'cliente','/conductor/':'conductor'})[globalThis.location?.pathname]||''
+const gestion=globalThis.location?.pathname==='/gestion/'
+const sitioPublico=!gestion&&!tipoApp&&globalThis.document?.body?.classList?.contains('piloto')
 const $=s=>globalThis.document?.querySelector(s)
 const main=$('#main'), modal=$('#modal')
 const tabs={
@@ -75,8 +77,9 @@ function dialog(title,body){
   if(!modal.open) modal.showModal()
 }
 async function api(path,body){
+  if(sitioPublico&&(path!=='/api/state'||body!==undefined))throw Error('Abrí la aplicación de tu perfil.')
   const headers=tipoApp?{'X-DaleGo-App':tipoApp}:{}
-  const r=await fetch(path,body===undefined?{cache:'no-store',headers}:{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)})
+  const r=await fetch(path,body===undefined?{cache:'no-store',credentials:sitioPublico?'omit':'same-origin',headers}:{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)})
   const data=await r.json()
   if(!r.ok){
     if(r.status===401&&state?.user){
@@ -388,6 +391,14 @@ async function actualizarSiVisible(){
 async function refresh(quiet=false){
   const version=++rev
   try{
+    // La portada no restaura una sesión del titular, ni con un hash de panel.
+    if(sitioPublico){
+      state={pilot:true,user:null}
+      header('home')
+      main.innerHTML=portadaPiloto('')
+      document.title='Auxilio y service para autos y motos · DaleGo Piloto'
+      return
+    }
     let nextState=await api('/api/state')
     // Solo el ensayo admite perfiles ficticios. Reabrir una app conserva su
     // sesión independiente y nunca cambia el perfil de la portada ni de la otra.
@@ -448,7 +459,7 @@ async function refresh(quiet=false){
     if(data?.job.status==='cancelled'&&lastStatus!=='cancelled')quiet=false
     if(quiet&&(result===lastResult&&!(state.pilot&&tab==='overview')||editing())) return
     const c=ctx(tab,jobs)
-    const html=invitado?portadaPiloto(tipoApp):jobView?detail(c,data):tab==='consultas'&&role()==='admin'?await informeConsultas(c):
+    const html=invitado?(gestion?portadaGestion(target==='activar'):portadaPiloto(tipoApp)):jobView?detail(c,data):tab==='consultas'&&role()==='admin'?await informeConsultas(c):
       role()!=='driver'?await panel(c):tab==='history'?history(jobs):tab==='request'?request(key):home(jobs)
     if(version!==rev||quiet&&editing()) return
     lastResult=result
@@ -611,7 +622,9 @@ if(typeof document!=='undefined'){
           draft=null
           modal.close()
           return go('home')
-        case 'help':if(state?.pilot)return dialog('Cómo probar DaleGo',`<ol class="instructions">
+        case 'help':
+          if(sitioPublico&&!state.legal)state.legal=(await api('/api/state')).legal
+          if(state?.pilot)return dialog('Cómo probar DaleGo',`<ol class="instructions">
           <li>En un celular abrí Cliente y en otro Conductor. Ingresá en cada uno con su propia cuenta.</li>
           <li>El prestador necesita una ficha habilitada y disponible. En la misma localidad, pedí un servicio que pueda atender.</li>
           <li>El prestador abre Pedidos y cotiza. El cliente elige la oferta y ambos pueden conversar hasta finalizar la prueba.</li>

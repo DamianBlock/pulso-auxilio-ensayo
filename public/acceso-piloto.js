@@ -104,7 +104,7 @@ export function accesoPiloto({modo,tipoApp,api,signedIn,dialog,state,toast,esc,m
       modo==='resguardo'?`<p>Este código te permite cambiar la contraseña si la olvidás. Al generar uno nuevo se anula el anterior.</p>${password('Contraseña actual',true)}`:credentials}
     <button class="btn" type="submit">${button[modo]}</button>
     ${login?`<button type="button" class="link" data-recover>Olvidé mi contraseña</button>
-      <button type="button" class="btn secondary" data-act="register">Tengo una invitación</button>`:
+      ${role==='admin'?'':'<button type="button" class="btn secondary" data-act="register">Tengo una invitación</button>'}`:
       signup||reset?'<button type="button" class="link" data-act="login">Volver al ingreso</button>':''}
     </form>`)
   const form=modal.querySelector('[data-pilot-auth]')

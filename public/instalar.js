@@ -5,13 +5,13 @@ const apps={
   conductor:{nombre:'Conductor',icono:'mechanic',texto:'Ofrecé servicios, también en moto.'}
 }
 
-export function opcionesApps(){
+export function opcionesApps(piloto=false){
   return `<section class="card dg-apps" id="apps" aria-labelledby="dg-apps-titulo">
     <h2 id="dg-apps-titulo">Instalá la app en tu celular</h2>
     <div class="dg-apps-opciones">${Object.entries(apps).map(([tipo,app])=>
       `<a class="btn ${tipo==='conductor'?'dark':''}" href="/${tipo}/">
         ${icon(app.icono,23)}
-        <span><strong>Instalar ${app.nombre}</strong><small>${app.texto}</small></span>
+        <span><strong>Instalar ${app.nombre}</strong><small>${piloto&&tipo==='conductor'?'Ofrecé service en moto, auxilio o grúa.':app.texto}</small></span>
         ${icon('arrow',18)}
       </a>`).join('')}</div>
   </section>`
