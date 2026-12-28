@@ -1,3 +1,5 @@
+import {ocultarClaves} from './mostrar-clave.js'
+
 const roles={cliente:'driver',conductor:'provider'}
 const names={driver:'Cliente',provider:'Conductor',admin:'Administración'}
 const guess={driver:'381 000 2101',provider:'381 000 2102',admin:'381 000 2100'}
@@ -77,46 +79,84 @@ export function acuerdosPiloto(fields,provider,version,settingsAt){
 }
 export function accesoPiloto({modo,tipoApp,api,signedIn,dialog,state,toast,esc,money,modal}){
   const role=roles[tipoApp]||'admin'
-  const signup=modo==='register',login=modo==='login',reset=modo==='recuperar',invite=modo==='invitar'
-  const mail=signup&&state.pilotMail
+  const signup=modo==='register',login=modo==='login',invite=modo==='invitar'
+  const byMail=modo==='recuperar'&&state.pilotMail
+  const reset=modo==='recuperar'||modo==='respaldo',link=modo==='vincular'
+  const verify=signup&&state.pilotMail,privateCode=signup&&(!verify||role==='admin')
+  const emailStep=link||byMail
   const terms=state.settings
-  const heading={login:'Ingresar',register:'Activar cuenta',invitar:'Invitar al piloto',resguardo:'Código de recuperación',recuperar:'Recuperar mi cuenta'}
-  const button={login:'Ingresar',register:'Activar mi cuenta',invitar:'Generar invitación',resguardo:'Generar un código nuevo',recuperar:'Cambiar contraseña'}
-  const path={login:'/api/login',register:'/api/register',invitar:'/api/pilot/invite',resguardo:'/api/pilot/recovery-code',recuperar:'/api/pilot/recover'}
+  const heading={login:'Ingresar',register:role==='admin'?'Activar cuenta':'Registrarme',invitar:'Invitar al piloto',
+    resguardo:'Código de respaldo',recuperar:'Recuperar mi cuenta',respaldo:'Usar mi respaldo',vincular:'Vincular correo'}
+  const submitText=reset?'Cambiar contraseña':signup?(role==='admin'?'Activar mi cuenta':'Crear mi cuenta'):
+    link?'Verificar y vincular':invite?'Generar invitación':login?'Ingresar':'Generar un código nuevo'
+  const path={login:'/api/login',register:'/api/register',invitar:'/api/pilot/invite',resguardo:'/api/pilot/recovery-code',
+    recuperar:byMail?'/api/pilot/recover-email':'/api/pilot/recover',respaldo:'/api/pilot/recover',vincular:'/api/pilot/link-email'}
   const tel=`<label>Celular de prueba con código de área<input name="phone" type="tel" required autocomplete="username" placeholder="${guess[role]}" maxlength="35"></label>`
   const provider=signup&&role==='provider'
   const paid=provider&&(terms.registration_cents||terms.monthly_cents)
-  const mailFields=`<label>Correo para verificar la cuenta<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+  const emailField=`<label>${byMail?'Correo verificado de tu cuenta':'Tu correo electrónico'}<input name="email" type="email" required maxlength="254" autocomplete="email" autocapitalize="none" spellcheck="false"></label>`
+  const pinField=`<label>Código del correo<input class="dg-pin" name="pin" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{8}" maxlength="8" placeholder="8 dígitos"></label>`
+  const notice='<p class="dg-codigo" role="status" data-aviso-correo></p>'
+  const mailFields=`${emailField}<small>Usá una casilla propia. Resend te enviará un código de 8 dígitos válido por 10 minutos. También podrás recuperar tu contraseña con ese correo.</small>
     <button type="button" class="btn secondary" data-correo>Enviarme el código por correo</button>
-    <label>Código recibido<input name="pin" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{8}" maxlength="8"></label>`
-  const identity=signup?`<p>Usá un nombre y un celular ficticios. Recordá el número que elijas para ingresar al piloto.</p>
-    ${token('Código de invitación','invitation')}
+    ${notice}${pinField}`
+  const identity=signup?`<p>Usá un nombre y un celular ficticios. Recordá el número para ingresar.${provider?' Para recibir pedidos tenés que completar tu ficha y esperar la aprobación.':''}</p>
+    ${privateCode?(role==='admin'?'':'<p class="notice">El registro por correo todavía no está habilitado. Por ahora, pedile una invitación al titular del piloto.</p>')+token('Código de invitación','invitation'):''}
     <label>${provider?'Nombre o negocio de prueba':'Nombre de prueba'}<input name="name" required autocomplete="off" minlength="2" maxlength="80"></label>
     ${role==='driver'?'<label>DNI ficticio<input name="dni" value="00000001" readonly><small>Usamos un ejemplo para la prueba. No ingreses tu DNI real.</small></label>':''}`:''
-  const credentials=`${identity}${tel}${mail?mailFields:''}
-    ${reset?token('Código privado de recuperación','recovery'):''}
+  const backup=reset&&!byMail?`<p>${state.pilotMail?'':'El envío por correo todavía no está habilitado. '}Usá el código de respaldo que guardaste al crear tu cuenta o al generar uno nuevo. Ese código no se envía por correo.</p>
+    <small>Si todavía podés entrar, tocá tu inicial y elegí «Generar código de respaldo».</small>`:''
+  const credentials=emailStep?`
+    <p>${link?'Confirmá tu contraseña actual y verificá una casilla propia para poder recuperar el acceso.':'Ingresá el correo que verificaste para este perfil. Si todavía no vinculaste uno, usá tu código de respaldo.'}</p>
+    ${emailField}${link?password('Contraseña actual',true):''}
+    ${notice}
+    <fieldset class="stack dg-paso" data-paso hidden disabled>
+      <legend>Verificación por correo</legend>
+      ${pinField}${byMail?password('Contraseña nueva'):''}
+      <button type="button" class="link" data-correo>Reenviar código</button>
+    </fieldset>`:`${identity}${backup}${tel}${verify?mailFields:''}
+    ${reset?token('Código privado de respaldo','recovery'):''}
     ${password(reset?'Contraseña nueva':'Contraseña',login)}
     ${signup?condiciones(state,provider,esc,money):''}`
   const title=heading[modo]+(signup||login||reset?' · '+names[role]:'')
   dialog(title,`<form class="stack" method="post" data-pilot-auth>
     ${invite?`<label>Perfil de la invitación<select name="role" required><option value="driver">Cliente</option><option value="provider">Conductor · Prestador</option></select></label>
       <p>Cada invitación sirve para una persona y vence en 7 días.</p>`:
-      modo==='resguardo'?`<p>Este código te permite cambiar la contraseña si la olvidás. Al generar uno nuevo se anula el anterior.</p>${password('Contraseña actual',true)}`:credentials}
-    <button class="btn" type="submit">${button[modo]}</button>
+      modo==='resguardo'?`<p>Guardá este código en un lugar privado. Podrás usarlo una vez si olvidás la contraseña. Al generar uno nuevo se anula el anterior.</p>${password('Contraseña actual',true)}`:credentials}
+    <button class="btn" type="submit">${emailStep?'Enviar código al correo':submitText}</button>
+    ${byMail?'<button type="button" class="link" data-respaldo>Usar mi código de respaldo</button>':''}
+    ${modo==='respaldo'&&state.pilotMail?'<button type="button" class="link" data-recover>Recuperar por correo</button>':''}
     ${login?`<button type="button" class="link" data-recover>Olvidé mi contraseña</button>
-      ${role==='admin'?'':'<button type="button" class="btn secondary" data-act="register">Tengo una invitación</button>'}`:
+      ${role==='admin'?'':'<button type="button" class="btn secondary" data-act="register">Registrarme</button>'}`:
       signup||reset?'<button type="button" class="link" data-act="login">Volver al ingreso</button>':''}
     </form>`)
   const form=modal.querySelector('[data-pilot-auth]')
-  form.querySelector('[data-recover]')?.addEventListener('click',()=>{
-    accesoPiloto({modo:'recuperar',tipoApp,api,signedIn,dialog,state,toast,esc,money,modal})
-  })
+  const cambiar=modo=>accesoPiloto({modo,tipoApp,api,signedIn,dialog,state,toast,esc,money,modal})
+  form.querySelector('[data-recover]')?.addEventListener('click',()=>cambiar('recuperar'))
+  form.querySelector('[data-respaldo]')?.addEventListener('click',()=>cambiar('respaldo'))
+  const paso=form.querySelector('[data-paso]')
+  const aviso=form.querySelector('[data-aviso-correo]')
+  const action=form.querySelector('[type="submit"]')
+  function reiniciarEnvio(){
+    if(!aviso)return
+    ocultarClaves(form)
+    aviso.textContent=''
+    form.elements.pin.value=''
+    if(paso){
+      paso.hidden=paso.disabled=true
+      action.textContent='Enviar código al correo'
+      if(byMail)form.elements.password.value=''
+    }
+  }
+  if(verify||emailStep){
+    for(const name of ['email','phone','invitation'])form.elements?.[name]?.addEventListener('input',reiniciarEnvio)
+  }
   function showCode(result,chosen){
     const code=result.invitation||result.recovery
     const installed=chosen==='provider'?'Conductor':'Cliente'
     const info=result.invitation?`Enviá este código en privado a quien vaya a probar DaleGo ${installed}. Puede usarlo una sola vez en los próximos 7 días.`:
-      'Guardalo en privado. Sirve una sola vez para cambiar tu contraseña y solo se muestra ahora.'
-    dialog(result.invitation?'Invitación para '+installed:'Código de recuperación',`<div class="stack">
+      'Guardalo en privado. Se muestra una sola vez y te permite recuperar la contraseña si no tenés acceso al correo.'
+    dialog(result.invitation?'Invitación para '+installed:'Código de respaldo',`<div class="stack">
       ${reset?'<strong>Contraseña actualizada. Se cerraron las sesiones anteriores.</strong>':''}
       <label>${info}<input readonly data-code autocomplete="off" value="${esc(code)}"></label>
       <button type="button" class="btn secondary" data-copy>Copiar código</button>
@@ -129,19 +169,22 @@ export function accesoPiloto({modo,tipoApp,api,signedIn,dialog,state,toast,esc,m
     modal.addEventListener('close',()=>{
       input.value=''
       if(result.user)signedIn(result.user)
-      else if(reset)accesoPiloto({modo:'login',tipoApp,api,signedIn,dialog,state,toast,esc,money,modal})
+      else if(reset)cambiar('login')
     },{once:true})
   }
   let busy=false
   async function run(send){
     if(busy)return
+    ocultarClaves(form)
     busy=true
     const buttons=[...modal.querySelectorAll('button')]
     buttons.forEach(b=>b.disabled=true)
     const stop=event=>event.preventDefault()
     modal.addEventListener('cancel',stop)
+    const fields=[...form.querySelectorAll?.('input:not([readonly])')||[]]
     try{
       const body=Object.fromEntries(new FormData(form))
+      fields.forEach(el=>el.readOnly=true)
       if(signup){
         body.role=role
         body.legal=acuerdosPiloto(body,provider,state.legal.version,state.legal.settings_at)
@@ -150,28 +193,43 @@ export function accesoPiloto({modo,tipoApp,api,signedIn,dialog,state,toast,esc,m
       for(const key of ['invitation','recovery','email','pin'])if(body[key])body[key]=body[key].trim()
       if(send){
         const {invitation,email,phone}=body
-        await api('/api/pilot/email',{invitation,email,phone,role})
-        toast('Código enviado. Revisá tu correo y la carpeta de spam.')
+        if(byMail)await api('/api/pilot/recovery-email',{email})
+        else if(link)await api('/api/pilot/link-email',{email,password:body.password})
+        else await api('/api/pilot/email',{...(privateCode?{invitation}:{}),email,phone,role})
+        if(paso){
+          paso.hidden=paso.disabled=false
+          action.textContent=submitText
+        }
+        aviso.textContent=(byMail?'Si hay una cuenta verificada con ese correo, te llegará un código.':'Código enviado. ')+
+          ' Revisá también spam. Vence en 10 minutos. Para reenviar, esperá un minuto.'
+        form.elements.pin.value=''
+        form.elements.pin.readOnly=false
         form.elements.pin.focus()
         return
       }
       const result=await api(path[modo],body)
       form.reset()
-      if(result.invitation||result.recovery)showCode(result,body.role)
+      if(link&&result.verified){
+        state.pilotVerified=true
+        modal.close()
+        toast('Correo verificado. Ya podés recuperar tu contraseña por correo.')
+      }else if(result.invitation||result.recovery)showCode(result,body.role)
       else await signedIn(result.user)
     }catch(error){toast(error.message)}
     finally{
       busy=false
+      fields.forEach(el=>el.readOnly=false)
       buttons.forEach(b=>b.disabled=false)
       modal.removeEventListener('cancel',stop)
     }
   }
   form.querySelector('[data-correo]')?.addEventListener('click',()=>{
-    if(['invitation','phone','email'].every(key=>form.elements[key].reportValidity()))run(true)
+    const required=link?['email','password']:byMail?['email']:privateCode?['invitation','phone','email']:['phone','email']
+    if(required.every(key=>form.elements[key].reportValidity()))run(true)
   })
   form.addEventListener('submit',event=>{
     event.preventDefault()
     event.stopPropagation()
-    run(false)
+    run(Boolean(paso?.disabled))
   })
 }

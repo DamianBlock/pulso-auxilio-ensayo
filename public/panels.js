@@ -374,7 +374,7 @@ function overview(ctx,data) {
   const queue = (tab,title,count) => `<div class="pa-row pa-flex">
     <h3>${esc(title)} · ${esc(count)}</h3>${link(tab,'Revisar')}</div>`
   const activeJobs = ctx.jobs.filter(inProgress)
-  return heading('Resumen de actividad',ctx.state.pilot?'Pedidos y movimientos del piloto privado.':'Totales acumulados del marketplace.',refresh()) +
+  return heading('Resumen de actividad',ctx.state.pilot?'Pedidos y movimientos del piloto.':'Totales acumulados del marketplace.',refresh()) +
     (ctx.state.pilot?'<div class="pa-flex"><button class="btn dark" data-act="invitar">Invitar al piloto</button><small>Generá un código de un solo uso para cada participante.</small></div>':'') +
     `<div class="pa-stats">${stat('Pedidos',m.jobs)}${stat('Buscando prestador',m.open)}${stat('Finalizados',m.completed)}
       ${stat('Conductores',m.drivers)}${stat('Prestadores habilitados',data.providers.length-pending.length)}</div>

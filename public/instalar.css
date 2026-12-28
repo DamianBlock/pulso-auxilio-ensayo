@@ -14,6 +14,11 @@
 .dg-instalar .btn{min-height:44px;padding:9px 16px}
 .dg-instalar details[open]{width:100%}
 .dg-instalar p,.dg-instalar small{display:block;margin-bottom:8px;font-size:.91rem}
+.piloto .dg-gestion:has(+ .dg-instalar){margin-bottom:14px}
+.piloto .dg-instalar[data-app="gestion"]{margin:0 0 18px;padding:15px 18px;display:flex;flex-wrap:wrap;gap:6px 15px;justify-content:space-between;align-items:center}
+.piloto .dg-gestion+.dg-instalar{max-width:490px;margin:0 auto}
+.dg-instalar[data-app="gestion"] .dg-instalar-opciones{gap:6px 14px}
+.dg-instalar[data-app="gestion"] .dg-instalar-opciones:has(details[open]){width:100%}
 @media(max-width:720px){
   .dg-apps-opciones{grid-template-columns:minmax(0,1fr);gap:9px}
   .dg-apps-opciones .btn{gap:10px;padding:12px}

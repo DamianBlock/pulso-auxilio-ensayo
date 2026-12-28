@@ -1,4 +1,5 @@
 import {icon,serviceBike} from './icons.js'
+import {conectarClaves,ocultarClaves} from './mostrar-clave.js'
 import {portadaPiloto,portadaGestion,inicioCliente,motivoRapido,cabeceraPedido,fotoServicio} from './inicio-piloto.js'
 export {portadaPiloto}
 import {detail,labels,vehicleLabel,cancelJob,ordenarPropuestas,confirmarPropuesta} from './detail.js'
@@ -78,6 +79,7 @@ function toast(text){
 function dialog(title,body){
   if(modal.querySelector('#toast'))document.body.append($('#toast'))
   modal.innerHTML=`<div class="flex"><h2 id="modalTitle">${esc(title)}</h2><button aria-label="Cerrar" class="round" data-act="close">${icon('x')}</button></div>${body}`
+  conectarClaves(modal)
   if(!modal.open) modal.showModal()
 }
 async function api(path,body){
@@ -111,7 +113,7 @@ function header(tab){
     ${u?`<button class="avatar" aria-label="Cuenta de ${esc(u.name)}" data-act="account">${esc(u.name.slice(0,1).toUpperCase())}</button>`:
     state.pilot?'<button data-act="help" class="demo">Cómo probar</button>':
     state.trial?'':`<button data-act="login" class="btn dark">${icon('user',18)} Ingresar</button>`}</div></div>
-    ${state.pilot?'<div class="trial-note"><strong>Piloto privado</strong> · Usá datos ficticios. Sin viajes ni pagos reales.</div>':
+    ${state.pilot?'<div class="trial-note"><strong>Modo de prueba</strong> · Usá datos ficticios. Sin viajes ni pagos reales.</div>':
       state.trial?`<div class="trial-note"><strong>${u?esc(u.name)+' · ':''}Demo</strong> · Usá datos ficticios. Sin pedidos ni pagos reales.</div>`:''}`
 }
 function history(jobs){
@@ -476,12 +478,17 @@ async function refresh(quiet=false){
     lastStatus=data?.job.status
     header(tab)
     ubicacion?.destroy();ubicacion=null
-    const instalar=(state.trial||state.pilot)&&tipoApp&&tab===defaultTab()
-    const barra=instalar?barraInstalacion(tipoApp):''
-    main.innerHTML=state.pilot?html+barra:barra+html
+    const appInstalable=gestion&&state.pilot?'gestion':tipoApp
+    const instalar=(state.trial||state.pilot)&&appInstalable&&tab===defaultTab()
+    const barra=instalar?barraInstalacion(appInstalable):''
+    main.innerHTML=state.pilot&&(!gestion||invitado)?html+barra:barra+html
     if(instalar)conectarInstalacion(main)
+    if(invitado&&tipoApp&&target==='registro'&&!quiet&&!modal.open){
+      window.history?.replaceState(null,'',location.pathname)
+      login('register')
+    }
     if(tab==='home'&&!invitado&&role()==='driver')conectarConsultas(c,main)
-    if(tab==='consultas'&&role()==='admin')conectarInforme(c,main)
+    if(tab==='consultas'&&role()==='admin'){conectarClaves(main);conectarInforme(c,main)}
     const form=tab==='request'&&$('#request')
     if(form&&draft){
       conectarMotivos(form,draft.service)
@@ -510,8 +517,8 @@ async function guard(action){
   try{await action()}catch(error){toast(error.message)}finally{inFlight=false}
 }
 if(typeof document!=='undefined'){
-  if(tipoApp)iniciarInstalacion(window)
-  modal.addEventListener('close',()=>{const t=modal.querySelector('#toast');if(t)document.body.append(t)})
+  if(tipoApp||gestion)iniciarInstalacion(window)
+  modal.addEventListener('close',()=>{ocultarClaves(modal);const t=modal.querySelector('#toast');if(t)document.body.append(t)})
   document.addEventListener('click',event=>{
     const el=event.target.closest('[data-act],[data-as],.skip,a[data-service][data-vehicle-type]')
     if(!el) return
@@ -603,15 +610,18 @@ if(typeof document!=='undefined'){
         }
         case 'account':return dialog(state.user.name,`<div class="stack small">
           <p>${names[role()]} · ${esc(state.user.phone)}</p>
-          ${state.pilot&&role()==='admin'?'<button class="btn" data-act="invitar">Invitar al piloto</button>':''}
+          ${state.pilot&&role()==='admin'&&!state.pilotMail?'<button class="btn" data-act="invitar">Invitar al piloto</button>':''}
           ${state.pilot&&state.legal?'<button class="btn secondary" data-act="privacidad">Términos y privacidad</button>':''}
-          ${state.pilot?'<button class="btn secondary" data-act="resguardo">Código de recuperación</button>':''}
+          ${state.pilot&&state.pilotMail?(state.pilotVerified?'<p class="dg-codigo">Correo de recuperación verificado</p>':'<button class="btn" data-act="vincular">Vincular correo de recuperación</button>'):''}
+          ${state.pilot?'<button class="btn secondary" data-act="resguardo">Generar código de respaldo</button>':''}
           <button class="btn secondary" data-act="logout">Cerrar sesión</button></div>`)
         case 'privacidad':if(state.pilot&&state.user&&!state.legal.pending)return dialog('Términos y privacidad',preferenciasPiloto(state,esc))
           return
         case 'invitar':if(state.pilot&&state.user?.role==='admin')return login('invitar')
           return
         case 'resguardo':if(state.pilot&&state.user)return login('resguardo')
+          return
+        case 'vincular':if(state.pilotMail&&state.user&&!state.pilotVerified)return login('vincular')
           return
         case 'avisos':return opcionesAvisos()
         case 'activar-avisos':return cambiarAvisos()
@@ -740,8 +750,9 @@ if(typeof document!=='undefined'){
       toast('Se guardó el cambio.')
     })
   })
-  window.addEventListener('pagehide',()=>ubicacion?.pause())
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)ubicacion?.pause();else if(state?.pilot)void actualizarSiVisible()})
+  const pausar=()=>{ocultarClaves(document);ubicacion?.pause()}
+  window.addEventListener('pagehide',pausar)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)pausar();else if(state?.pilot)void actualizarSiVisible()})
   window.addEventListener('hashchange',()=>{
     ubicacion?.destroy();ubicacion=null
     if(!route().startsWith('request/'))draft=null

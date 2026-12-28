@@ -207,3 +207,10 @@ dialog::backdrop{background:#091a32a8}
   .service-filters button{font-size:.83rem}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.dg-clave{display:flex;align-items:end;min-width:0}
+.dg-clave label{flex:1;min-width:0}
+.dg-clave input{height:48px;border-radius:11px 0 0 11px}
+.dg-clave input::-ms-reveal{display:none}
+.dg-ojo{display:grid;place-items:center;flex:none;width:48px;height:48px;border:1px solid #c1ccd5;border-left:0;border-radius:0 11px 11px;background:var(--page);color:var(--ink)}
+.dg-ojo:hover,.dg-ojo:focus-visible,.dg-ojo[data-visible]{background:#e9f6d3;color:#274223}
+.dg-ojo:not([data-visible]) .dg-ojo-tacha{display:none}

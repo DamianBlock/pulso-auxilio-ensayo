@@ -70,12 +70,13 @@ export function portadaPiloto(tipo,seleccion=''){
       <h1>${titulo}</h1><p>${descripcion}</p>
       ${sitio?'':`<div class="dg-ingreso">
         <button type="button" class="btn" data-act="login">Ingresar ${icon('arrow',18)}</button>
-        <button type="button" class="btn secondary" data-act="register" data-join="${prestador?1:0}">Tengo una invitación</button>
+        <button type="button" class="btn secondary" data-act="register" data-join="${prestador?1:0}">Registrarme</button>
       </div>`}
     </div>
   </section>
   ${elegido?'<a class="back dg-volver" href="/">Elegir otro servicio</a>':''}
-  ${sitio?opcionesApps(true)+galeria():
+  ${sitio?opcionesApps(true)+`<nav class="dg-registro" aria-label="Crear una cuenta"><strong>¿Primera vez en DaleGo?</strong>
+    ${['cliente','conductor'].map(perfil=>`<a class="link" href="/${perfil}/#registro">Registrarme como ${perfil}</a>`).join('')}</nav>`+galeria():
     `<details class="dg-guia"><summary>Cómo probar ${prestador?'como conductor':'como cliente'}</summary>
     <p>${prestador?'Completá Mi ficha y esperá la habilitación. Activá tu disponibilidad y elegí la misma localidad y el mismo servicio que el cliente.':
       'Elegí un servicio y una localidad que cubra el prestador. Dejá abierto el pedido para recibir su presupuesto.'}</p>

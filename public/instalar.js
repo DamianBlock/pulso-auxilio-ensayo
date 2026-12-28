@@ -1,14 +1,15 @@
 import {icon} from './icons.js'
 
-const apps={
+const appsPublicas={
   cliente:{nombre:'Cliente',icono:'user',texto:'Pedí auxilio y compará precios.'},
   conductor:{nombre:'Conductor',icono:'mechanic',texto:'Ofrecé servicios, también en moto.'}
 }
+const apps={...appsPublicas,gestion:{nombre:'Gestión',icono:'shield'}}
 
 export function opcionesApps(piloto=false){
   return `<section class="card dg-apps" id="apps" aria-labelledby="dg-apps-titulo">
     <h2 id="dg-apps-titulo">Instalá la app en tu celular</h2>
-    <div class="dg-apps-opciones">${Object.entries(apps).map(([tipo,app])=>
+    <div class="dg-apps-opciones">${Object.entries(appsPublicas).map(([tipo,app])=>
       `<a class="btn ${tipo==='conductor'?'dark':''}" href="/${tipo}/">
         ${icon(app.icono,23)}
         <span><strong>Instalar ${app.nombre}</strong><small>${piloto&&tipo==='conductor'?'Ofrecé service en moto, auxilio o grúa.':app.texto}</small></span>
@@ -38,7 +39,7 @@ export function iniciarInstalacion(win=window){
   win.addEventListener('appinstalled',()=>{
     actual.instalada=true
     actual.aviso=null
-    actual.mensaje='App instalada. Buscá el ícono en tu celular.'
+    actual.mensaje='App instalada. Buscá el ícono de DaleGo '+apps[tipo].nombre+' en tu dispositivo.'
     actual.actualizar?.()
   })
 }
@@ -46,19 +47,22 @@ export function iniciarInstalacion(win=window){
 export function barraInstalacion(tipo){
   if(!Object.hasOwn(apps,tipo))return ''
   const app=apps[tipo]
+  const gestion=tipo==='gestion'
   const instalada=instalacion?.tipo===tipo&&instalacion.instalada
+  if(gestion&&instalada)return ''
   return `<section class="card dg-instalar" data-app="${tipo}" aria-label="DaleGo ${app.nombre}">
     <div class="dg-instalar-cabecera">
       <strong>${icon(app.icono,19)} DaleGo ${app.nombre}</strong>
-      <a class="link" href="/">Sitio principal</a>
+      ${gestion?'':'<a class="link" href="/">Sitio principal</a>'}
     </div>
     <div class="dg-instalar-opciones"${instalada?' hidden':''}>
-      <button class="btn dark" type="button" data-instalar hidden>Instalar app</button>
+      <button class="btn dark" type="button" data-instalar hidden>${gestion?'Instalar Gestión':'Instalar app'}</button>
       <details>
-        <summary>Cómo instalar</summary>
+        <summary>${gestion?'Cómo instalar Gestión':'Cómo instalar'}</summary>
+        ${gestion?'<p><b>Computadora</b> · Abrí esta página en Chrome o Edge y elegí el ícono de instalación en la barra de direcciones. Confirmá «Instalar».</p>':''}
         <p><b>Android</b> · Abrí esta página en Chrome. Tocá los tres puntos y buscá «Instalar app» o «Agregar a la pantalla principal». Confirmá la instalación.</p>
         <p><b>iPhone</b> · En Safari, tocá Compartir y «Agregar a la pantalla de inicio». Si aparece «Abrir como app web», activalo y tocá Agregar.</p>
-        <small>Las opciones dependen del navegador. También podés usar la app desde esta página.</small>
+        <small>${gestion?'Usá un dispositivo de confianza. Para entrar al panel necesitás conexión y una sesión de administración.':'Las opciones dependen del navegador. También podés usar la app desde esta página.'}</small>
       </details>
     </div>
     <p role="status"></p>

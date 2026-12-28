@@ -15,6 +15,15 @@
 .dg-presentacion p{color:#edf3fa;max-width:42ch;line-height:1.45}
 .dg-ingreso{display:flex;flex-wrap:wrap;gap:10px;color:var(--ink);margin-top:19px}
 .dg-ingreso .btn{min-height:49px;padding:11px 16px;flex:auto}
+.dg-registro{display:flex;flex-wrap:wrap;gap:0 24px;align-items:center;padding:12px 0 0}
+.dg-registro a.link{display:inline-flex;align-items:center;color:var(--ink)}
+.piloto [data-pilot-auth] [hidden]{display:none}
+.piloto [data-pilot-auth] [role=status]:empty{display:none}
+.dg-codigo{border-radius:12px;padding:12px 14px;font-weight:550;background:#edf6da;line-height:1.5}
+.dg-pin{font-variant-numeric:tabular-nums;letter-spacing:.13em}
+.dg-paso{padding:0;margin:0;border:0}
+.dg-paso legend{padding:0;margin-bottom:12px;font-weight:700}
+.piloto [data-pilot-auth] small{line-height:1.45}
 .dg-gestion{max-width:490px;margin:clamp(10px,7vh,72px) auto;display:grid;gap:16px;padding:clamp(20px,4vw,36px)}
 .dg-gestion>strong{display:flex;align-items:center;gap:9px;font-size:.95rem}
 .dg-gestion h1{margin:0;font-size:clamp(1.7rem,6vw,2.2rem)}
