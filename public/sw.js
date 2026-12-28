@@ -19,8 +19,9 @@ self.addEventListener('fetch',event=>{
   if(event.request.mode==='navigate'){
     event.respondWith(fetch(event.request).catch(()=>{
       const ruta=new URL(event.request.url).pathname
-      const inicio=['/cliente/','/conductor/','/gestion/'].includes(ruta)?ruta:'/'
-      const ayuda=inicio==='/gestion/'?'Volvé a conectarte para abrir el panel.':'Volvé a conectarte y revisá tus pedidos antes de volver a enviar.'
+      const gestion=['/admin','/admin/','/gestion','/gestion/'].includes(ruta)
+      const inicio=gestion?'/admin':['/cliente/','/conductor/'].includes(ruta)?ruta:'/'
+      const ayuda=gestion?'Volvé a conectarte para abrir el panel.':'Volvé a conectarte y revisá tus pedidos antes de volver a enviar.'
       return new Response(
         '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Sin conexión</title><h1>Sin conexión</h1><p>'+ayuda+'</p><a href="'+inicio+'">Reintentar</a></html>',
         {status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}})

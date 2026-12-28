@@ -27,7 +27,8 @@ function enApp(win){
 // Guardarlo antes del primer pedido de datos evita perderlo en una conexión lenta.
 export function iniciarInstalacion(win=window){
   if(instalacion?.win===win)return
-  const tipo=win.location?.pathname?.split('/')[1]
+  const ruta=win.location?.pathname
+  const tipo=ruta==='/admin'?'gestion':ruta?.split('/')[1]
   const actual=instalacion={win,tipo,instalada:enApp(win)}
   if(!Object.hasOwn(apps,tipo)||actual.instalada)return
   win.addEventListener('beforeinstallprompt',evento=>{

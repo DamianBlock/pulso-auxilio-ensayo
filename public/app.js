@@ -14,7 +14,7 @@ import {bloquePortada,conectarConsultas,informeConsultas,conectarInforme} from '
 import {iniciarInstalacion,opcionesApps,barraInstalacion,conectarInstalacion} from './instalar.js'
 import {accesoPiloto,acuerdosPiloto,documentosPiloto,pendientesPiloto,preferenciasPiloto} from './acceso-piloto.js'
 const tipoApp=({'/cliente/':'cliente','/conductor/':'conductor'})[globalThis.location?.pathname]||''
-const gestion=globalThis.location?.pathname==='/gestion/'
+const gestion=globalThis.location?.pathname==='/admin'
 const sitioPublico=!gestion&&!tipoApp&&globalThis.document?.body?.classList?.contains('piloto')
 const $=s=>globalThis.document?.querySelector(s)
 const main=$('#main'), modal=$('#modal')
