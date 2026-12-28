@@ -180,5 +180,51 @@ test('el diálogo de alta separa los tres perfiles y solo pide correo si está c
     config.state.pilotMail=true
     accesoPiloto(config)
     assert.match(out,/name="email"/)
+    assert.equal(out.includes('name="invitation"'),tipoApp==='')
+    assert.match(out,/name="pin"/)
   }
+})
+
+test('alta sin invitación exige correo verificado para cada aplicación y preserva la aprobación manual',async t=>{
+  const letters=[]
+  const {browser,db,legal,acceptance}=await pilot(t,async(email,pin)=>{letters.push({email,pin})})
+  const client=browser('cliente'),pro=browser('conductor'),root=browser()
+  const start={email:'cliente@example.invalid',phone:driver.phone,role:driver.role}
+  await client('/api/pilot/email',{...start,role:'admin'},403)
+  await root('/api/pilot/email',{...start,role:'admin'},403)
+  await root('/api/register',{...admin,email:start.email,legal,pin:'00000000'},403)
+  await pro('/api/pilot/email',start,403)
+  assert.equal(letters.length,0)
+  assert.deepEqual(await client('/api/pilot/email',start),{sent:true})
+  await client('/api/pilot/email',{...start,email:start.email.toUpperCase()},429)
+  const account={...driver,...start,legal,pin:letters[0].pin}
+  await client('/api/register',{...account,pin:undefined},403)
+  await client('/api/register',{...account,phone:provider.phone},403)
+  await pro('/api/register',{...account,role:'provider',legal:acceptance},403)
+  await client('/api/register',{...account,legal:{...legal,terms:false}},400)
+  const {user}=await client('/api/register',account)
+  assert.equal(user.role,'driver')
+  assert.equal((await client('/api/state')).pilotVerified,true)
+  assert.equal((await root('/api/state')).pilotVerified,false)
+  await client('/api/register',account,403)
+  const prof={role:'provider',email:'prestador@example.invalid',phone:provider.phone}
+  await pro('/api/pilot/email',prof)
+  const {user:providerUser}=await pro('/api/register',{...provider,...prof,legal:acceptance,pin:letters[1].pin})
+  assert.equal(providerUser.role,'provider')
+  assert.ok(!(await pro('/api/state')).profile)
+  assert.equal((await db.all('SELECT * FROM providers WHERE approved=1')).length,0)
+  assert.equal((await db.all('SELECT * FROM pilot_invites')).length,0)
+  assert.equal((await db.all('SELECT * FROM pilot_mail')).length,0)
+  assert.equal((await db.all("SELECT * FROM users WHERE role='admin'")).length,0)
+})
+
+test('sin remitente o ante un envío fallido no se puede activar una cuenta pública',async t=>{
+  const start={role:driver.role,email:'falla@example.invalid',phone:driver.phone}
+  const offline=await pilot(t)
+  await offline.browser('cliente')('/api/register',{...driver,...start,pin:'00000000',legal:offline.legal},403)
+  let code
+  const {browser,legal}=await pilot(t,async(email,pin)=>{code=pin;throw Error('rechazado')})
+  const client=browser('cliente')
+  await client('/api/pilot/email',start,503)
+  await client('/api/register',{...driver,...start,legal,pin:code},403)
 })

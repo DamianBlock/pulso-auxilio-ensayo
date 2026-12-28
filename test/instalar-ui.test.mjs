@@ -1,5 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {runInNewContext} from 'node:vm'
 import {opcionesApps,barraInstalacion,iniciarInstalacion,conectarInstalacion} from '../public/instalar.js'
 
 function objetivo(props={}){
@@ -37,6 +39,71 @@ test('los dos accesos distinguen al cliente del prestador que también trabaja e
   assert.match(html,/href="\/conductor\/"[\s\S]+Instalar Conductor[\s\S]+Ofrecé servicios, también en moto/)
   assert.equal(barraInstalacion('admin'),'')
   assert.equal(barraInstalacion('__proto__'),'')
+  assert.doesNotMatch(opcionesApps(true)+html,/gestion|Gestión/)
+})
+
+test('la instalación de Gestión se ofrece con guía para PC y celular solo en su propia vista',async()=>{
+  const win=ventana('gestion')
+  assert.match(barraInstalacion('gestion'),/Instalar Gestión[\s\S]+Chrome o Edge[\s\S]+Android[\s\S]+iPhone[\s\S]+sesión de administración/)
+  let veces=0
+  const cliente=vista('cliente')
+  await win.emitir('beforeinstallprompt',{preventDefault(){},prompt(){veces++;return {outcome:'accepted'}}})
+  assert.equal(cliente.boton.hidden,true)
+  const actual=vista('gestion')
+  assert.equal(actual.boton.hidden,false)
+  assert.equal(veces,0)
+  await actual.boton.emitir('click')
+  assert.equal(veces,1)
+  await win.emitir('appinstalled')
+  assert.match(actual.estado.textContent,/DaleGo Gestión/)
+  assert.equal(barraInstalacion('gestion'),'')
+  for(const modo of ['ios','instalada']){
+    ventana('gestion',modo)
+    assert.equal(barraInstalacion('gestion'),'')
+  }
+})
+
+test('sin conexión se reintenta Gestión sin conservar datos privados ni interceptar la API',async()=>{
+  const eventos={}
+  runInNewContext(await readFile(new URL('../public/sw.js',import.meta.url),'utf8'),{
+    self:{addEventListener:(name,fn)=>{eventos[name]=fn}},
+    URL,Response,fetch:async()=>{throw Error('Sin red')}
+  })
+  eventos.fetch({request:{mode:'same-origin',url:'https://piloto.invalid/api/admin'},respondWith(){assert.fail()}})
+  let respuesta
+  eventos.fetch({request:{mode:'navigate',url:'https://piloto.invalid/gestion/?origen=prueba'},respondWith:res=>{respuesta=res}})
+  const res=await respuesta
+  assert.equal(res.status,503)
+  assert.equal(res.headers.get('cache-control'),'no-store')
+  const html=await res.text()
+  assert.match(html,/href="\/gestion\/"/)
+  assert.doesNotMatch(html,/origen=prueba|pedidos/)
+})
+
+test('abrir Gestión ofrece instalar junto al ingreso sin crear una sesión ni pedir datos del panel',async t=>{
+  const location={pathname:'/gestion/',hash:'#overview'}
+  const window=objetivo({location}),main={querySelector:()=>null},head={}
+  const modal=objetivo({close(){}})
+  const nodos={'#main':main,'#head':head,'#modal':modal}
+  const document=objetivo({querySelector:s=>nodos[s],body:{classList:{contains:k=>k==='piloto'}}})
+  const llamadas=[]
+  const fetch=async(path,opciones)=>{
+    llamadas.push([path,opciones.method||'GET',opciones.headers['X-DaleGo-App']])
+    return Response.json({pilot:true,user:null})
+  }
+  for(const [clave,valor] of Object.entries({document,window,location,fetch,setInterval:()=>{}})){
+    const previo=Object.getOwnPropertyDescriptor(globalThis,clave)
+    t.after(()=>previo?Object.defineProperty(globalThis,clave,previo):delete globalThis[clave])
+    Object.defineProperty(globalThis,clave,{configurable:true,writable:true,value:valor})
+  }
+  await import('../public/app.js?instalacion-gestion')
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(llamadas,[['/api/state','GET',undefined]])
+  assert.match(main.innerHTML,/Ingresar al panel[\s\S]+data-app="gestion"[\s\S]+Cómo instalar Gestión/)
+  assert.doesNotMatch(main.innerHTML,/data-act="register"|Invitar al piloto|Prestadores pendientes/)
+  let capturado=false
+  await window.emitir('beforeinstallprompt',{preventDefault(){capturado=true},prompt(){assert.fail()}})
+  assert.equal(capturado,true)
 })
 
 test('sin aviso nativo hay una guía desplegable para Android e iPhone y se puede volver al sitio',()=>{

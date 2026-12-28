@@ -165,7 +165,7 @@ test('el navegador de Conductor espera la cuenta y avisa sin interrumpir edicion
   await import('../public/app.js?piloto-conductor')
   await dibujado.promise
   assert.deepEqual(llamadas,[['/api/state','conductor']])
-  assert.match(main.html,/Tengo una invitación/)
+  assert.match(main.html,/Registrarme/)
   assert.match(head.innerHTML,/DaleGo Piloto/)
   assert.doesNotMatch(head.innerHTML,/Mis pedidos|Pedir auxilio|Perfiles/)
   assert.equal(intervalo,6000)

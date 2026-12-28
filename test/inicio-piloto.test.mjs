@@ -33,6 +33,10 @@ test('la portada pública agrega doce miniaturas y cada acceso por perfil conser
     assert.equal(imagenes(page).length,perfil?1:13)
     assert.ok(page.includes('/'+foto+'-v1.webp'))
     assert.match(page,/ilustrativas generadas con IA/)
+    if(!perfil){
+      for(const tipo of ['cliente','conductor'])assert.ok(page.includes('href="/'+tipo+'/#registro">Registrarme como '+tipo))
+      assert.doesNotMatch(page,/gestion|admin/i)
+    }else assert.match(page,/data-act="register"[^>]*>Registrarme/)
     if(!perfil)revisarTarjetas(page,'/cliente/',servicios)
   }
 })
@@ -125,24 +129,62 @@ test('el piloto sirve imágenes WebP livianas y mantiene privadas las cuentas',a
   assert.match(panel.headers.get('x-robots-tag'),/noindex/)
   assert.match(panel.headers.get('cache-control'),/no-store/)
   const html=await panel.text()
-  assert.match(html,/Gestión · DaleGo Piloto/)
-  assert.doesNotMatch(html,/rel="manifest"|Invitar al piloto|Prestadores pendientes/)
+  assert.match(html,/DaleGo Gestión · Piloto/)
+  assert.match(html,/rel="manifest" href="\/gestion\/manifest\.webmanifest"/)
+  assert.match(html,/rel="apple-touch-icon" href="\/gestion-192\.png"/)
+  assert.doesNotMatch(html,/Invitar al piloto|Prestadores pendientes/)
   const redirect=await get('/gestion')
   assert.equal(redirect.status,308)
   assert.equal(redirect.headers.get('location'),'/gestion/')
-  for(const path of ['/gestion/manifest.webmanifest','/gestion/admin','/gestion//','/gestion/api/state']){
+  for(const path of ['/gestion/manifest.webmanifest/','/admin/manifest.webmanifest','/gestion/admin','/gestion//','/gestion/api/state']){
     assert.equal((await get(path)).status,404)
   }
   assert.equal((await get('/api/admin/consultas')).status,401)
 })
 
-test('la demo independiente no tiene una página de gestión del piloto',async t=>{
+test('Gestión tiene instalación propia y no habilita un canal de datos de administración',async t=>{
+  const publicOrigin='https://piloto.invalid'
+  const app=await start({pilot:true,publicOrigin,filename:':memory:',url:'',listen:false,mail:null})
+  t.after(()=>app.close())
+  const get=(path,headers={})=>inProcess(app.server,new URL(path,'http://127.0.0.1'),{
+    method:'GET',headers:{Host:'piloto.invalid',Origin:publicOrigin,...headers},signal:AbortSignal.timeout(10000)
+  })
+  for(const path of ['/','/index.html','/cliente/','/conductor/']){
+    assert.doesNotMatch(await (await get(path)).text(),/gestion|Gestión/)
+  }
+  const res=await get('/gestion/manifest.webmanifest')
+  assert.equal(res.status,200)
+  assert.match(res.headers.get('content-type'),/^application\/manifest\+json/)
+  assert.equal(res.headers.get('cache-control'),'no-store')
+  assert.equal(res.headers.get('set-cookie'),null)
+  const manifest=await res.json()
+  assert.equal(manifest.short_name,'DaleGo Gestión')
+  for(const key of ['id','scope','start_url'])assert.equal(manifest[key],'/gestion/')
+  assert.equal(manifest.display,'standalone')
+  for(const size of [192,512]){
+    const imagenes=manifest.icons.filter(i=>i.sizes===size+'x'+size)
+    assert.deepEqual(imagenes.map(i=>i.purpose),['any','maskable'])
+    for(const icono of imagenes)assert.equal(icono.src,'/gestion-'+size+'.png')
+    const archivo=await get(imagenes[0].src)
+    assert.equal(archivo.headers.get('content-type'),'image/png')
+    const png=Buffer.from(await archivo.arrayBuffer())
+    assert.equal(png.toString('ascii',1,4),'PNG')
+    assert.equal(png.readUInt32BE(16),size)
+    assert.equal(png.readUInt32BE(20),size)
+  }
+  assert.equal((await get('/api/state',{'X-DaleGo-App':'gestion'})).status,403)
+  assert.equal((await get('/api/admin')).status,401)
+})
+
+test('la demo independiente no tiene una página ni un manifiesto de gestión del piloto',async t=>{
   const app=await start({demo:true,trial:true,example:true,publicOrigin:'https://demo.invalid',filename:':memory:',url:'',listen:false})
   t.after(()=>app.close())
-  const res=await inProcess(app.server,new URL('/gestion/','http://127.0.0.1'),{
-    method:'GET',headers:{Host:'demo.invalid'},signal:AbortSignal.timeout(10000)
-  })
-  assert.equal(res.status,404)
+  for(const path of ['/gestion','/gestion/','/gestion/manifest.webmanifest']){
+    const res=await inProcess(app.server,new URL(path,'http://127.0.0.1'),{
+      method:'GET',headers:{Host:'demo.invalid'},signal:AbortSignal.timeout(10000)
+    })
+    assert.equal(res.status,404)
+  }
 })
 
 test('la portada no consulta datos de sesión ni restaura el panel con una ruta privada',async t=>{
