@@ -168,7 +168,7 @@ function profile(ctx) {
         <div class="pa-stack">${select('¿Cómo llegás al lugar?','transport',options,p?.transport)}
           <small>Por ejemplo, podés llegar en moto para hacerle el service a un auto.</small></div>
       </div>
-      ${solicitudDocumentos(p,ctx.state.trial)}
+      ${solicitudDocumentos(p,ctx.state.trial,ctx.state.pilot)}
       <fieldset><legend>Servicios que ofrecés</legend>
         <small>Elegí al menos uno. Podés combinar servicios de distintos grupos.</small>
         ${serviceGroups(services).map(({id,label,keys})=>`<fieldset class="pa-service-group">
@@ -187,7 +187,7 @@ function profile(ctx) {
         <small>Usamos este punto para buscar pedidos dentro de tu radio. Al cambiar de localidad se toma su centro.</small></div>
       ${field('Días y horarios','schedule',p?.schedule,'required minlength="2" maxlength="160" placeholder="Ej. Lunes a viernes de 8 a 18"','Son informativos. Podés activar y pausar la recepción de pedidos desde Mis pedidos.')}
       ${area('Presentación y herramientas disponibles','bio',0,400,p?.bio)}
-      ${check('Quiero recibir pedidos cuando mi ficha esté habilitada','available',p?.available)}
+      ${check('Quiero recibir pedidos cuando mi ficha esté habilitada','available',p?.available??ctx.state.pilot)}
       ${submit('Guardar ficha')}`)
   const enabled=p?.approved&&p.documentation?.valid!==false
   return heading('Mi ficha','Vos definís tu zona, tu horario y tus servicios.',p ? tag(enabled ? 'Habilitada' : 'Sin habilitar',enabled ? 'pa-ok' : 'pa-notice') : '') +
@@ -220,8 +220,8 @@ function account(ctx,data) {
     ${area('Referencia que acredite el origen del contacto','evidence',3,1000)}
     <small>Usá referencias verificables. Evitá incluir datos bancarios o documentación sensible.</small>
     ${submit('Solicitar acreditación')}`)
-  return heading('Cuenta corriente','Los pagos de los conductores se acuerdan directamente con vos.',refresh()) +
-    `<section class="pa-box pa-dark pa-stack"><span class="pa-label">Saldo a pagar a DaleGo</span>
+  return heading('Cuenta corriente',ctx.state.pilot?'Los movimientos son de prueba. No pagues ni cobres ningún importe.':'Los pagos de los conductores se acuerdan directamente con vos.',refresh()) +
+    `<section class="pa-box pa-dark pa-stack"><span class="pa-label">${ctx.state.pilot?'Saldo simulado':'Saldo a pagar a DaleGo'}</span>
       <h2>${esc(ctx.money(data.balance))}</h2><p>Incluye las comisiones de trabajos finalizados, menos los pagos registrados por administración.</p></section>`+
     box('Movimientos',ledgerRows(ctx,data.ledger))+terms+
     `<div class="pa-grid">${box('Acreditar cliente propio',signup)}
@@ -251,7 +251,8 @@ function overview(ctx,data) {
   const queue = (tab,title,count) => `<div class="pa-row pa-flex">
     <h3>${esc(title)} · ${esc(count)}</h3>${link(tab,'Revisar')}</div>`
   const activeJobs = ctx.jobs.filter(inProgress)
-  return heading('Resumen de actividad','Totales acumulados del marketplace.',refresh()) +
+  return heading('Resumen de actividad',ctx.state.pilot?'Pedidos y movimientos del piloto privado.':'Totales acumulados del marketplace.',refresh()) +
+    (ctx.state.pilot?'<div class="pa-flex"><button class="btn dark" data-act="invitar">Invitar al piloto</button><small>Generá un código de un solo uso para cada participante.</small></div>':'') +
     `<div class="pa-stats">${stat('Pedidos',m.jobs)}${stat('Buscando prestador',m.open)}${stat('Finalizados',m.completed)}
       ${stat('Conductores',m.drivers)}${stat('Prestadores habilitados',data.providers.length-pending.length)}</div>
     <div class="pa-stats">${stat('Trabajos finalizados',ctx.money(m.volume))}
@@ -294,9 +295,9 @@ function ledgerPage(ctx,data) {
     ${select('Prestador y saldo pendiente','provider_id',due.map(p=>[p.id,p.name+' · '+p.phone+' · '+ctx.money(p.balance)]))}
     ${field('Pago recibido ($)','amount','','inputmode="decimal" maxlength="24" required placeholder="0,00"')}
     ${field('Referencia del comprobante','note','','required minlength="3" maxlength="250"')}
-    <label class="pa-check"><input type="checkbox" required>Verifiqué el ingreso de este pago a DaleGo.</label>
-    ${submit('Registrar pago')}`) : empty('Sin deudas pendientes')
-  return heading('Comisiones','Registrá únicamente pagos de prestadores a DaleGo. No se efectúan transferencias desde esta pantalla.',refresh()) +
+    <label class="pa-check"><input type="checkbox" required>${ctx.state.pilot?'Confirmo que es un pago ficticio.':'Verifiqué el ingreso de este pago a DaleGo.'}</label>
+    ${submit(ctx.state.pilot?'Registrar pago simulado':'Registrar pago')}`) : empty('Sin deudas pendientes')
+  return heading('Comisiones',ctx.state.pilot?'Los saldos y pagos son de prueba. Usá referencias ficticias.':'Registrá únicamente pagos de prestadores a DaleGo. No se efectúan transferencias desde esta pantalla.',refresh()) +
     `<div class="pa-stats">${stat('Saldo a cobrar',ctx.money(data.metrics.balance),true)}${stat('Prestadores con saldo',due.length)}
       ${stat('Comisiones generadas',ctx.money(data.metrics.commission))}</div>
     <div class="pa-grid">${box('Acreditar pago',record)}
@@ -417,7 +418,7 @@ export function command(ctx,kind,id,data) {
       if (transport==='moto' && services.includes('tow')) throw Error('No podés ofrecer grúa y remolque si llegás en moto.')
       const z = ctx.state.zones.find(zone=>zone.id===get('zone_id'))
       if (!z) throw Error('Elegí una localidad habilitada.')
-      return ['/api/profile',{...leerDocumentos(data,ctx.state.trial),zone_id:z.id,services,vehicle_types,transport,radius_km:num('radius_km'),schedule:get('schedule'),
+      return ['/api/profile',{...leerDocumentos(data,ctx.state.trial||ctx.state.pilot),zone_id:z.id,services,vehicle_types,transport,radius_km:num('radius_km'),schedule:get('schedule'),
         available:flag('available'),bio:get('bio'),lat:get('lat') ? num('lat') : z.lat,lon:get('lon') ? num('lon') : z.lon},'Ficha guardada.']
     }
     case 'availability': {
@@ -487,7 +488,8 @@ async function send(ctx,element,request) {
     const result = await ctx.api(path,body)
     saved = true
     if (!element.isConnected) return
-    await ctx.refresh()
+    if(ctx.state.pilot&&path==='/api/profile'&&ctx.tab==='profile')await ctx.go('jobs')
+    else await ctx.refresh()
     ctx.toast(path==='/api/profile' && !result.approved ? 'Ficha guardada. Queda pendiente de aprobación.' : message)
   } catch (error) {
     ctx.toast(saved ? 'Se guardó el cambio. Recargá la página para ver los datos actualizados.' : error.message)

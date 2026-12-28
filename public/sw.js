@@ -1,6 +1,20 @@
 // La interfaz no debe mostrar pedidos ni estados desactualizados sin conexión.
 self.addEventListener('install',()=>self.skipWaiting())
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()))
+// Los avisos del piloto solo se generan en primer plano. No se guarda ningún
+// dato del pedido en la notificación ni en el enlace de regreso.
+self.addEventListener('notificationclick',event=>{
+  event.notification.close()
+  const tipo=event.notification.data?.app
+  if(!['cliente','conductor',''].includes(tipo))return
+  const ruta=tipo?'/'+tipo+'/':'/'
+  event.waitUntil((async()=>{
+    const ventanas=await self.clients.matchAll({type:'window',includeUncontrolled:true})
+    const actual=ventanas.find(v=>new URL(v.url).pathname===ruta)
+    if(actual)return actual.focus()
+    return self.clients.openWindow(ruta)
+  })())
+})
 self.addEventListener('fetch',event=>{
   if(event.request.mode==='navigate'){
     event.respondWith(fetch(event.request).catch(()=>new Response(

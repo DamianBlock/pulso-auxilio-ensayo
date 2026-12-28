@@ -9,6 +9,7 @@ export {chooseZone,locateRequest}
 import {panel,serviceGroups} from './panels.js'
 import {bloquePortada,conectarConsultas,informeConsultas,conectarInforme} from './consultas.js'
 import {iniciarInstalacion,opcionesApps,barraInstalacion,conectarInstalacion} from './instalar.js'
+import {accesoPiloto} from './acceso-piloto.js'
 const tipoApp=({'/cliente/':'cliente','/conductor/':'conductor'})[globalThis.location?.pathname]||''
 const $=s=>globalThis.document?.querySelector(s)
 const main=$('#main'), modal=$('#modal')
@@ -51,6 +52,7 @@ function money(v){
 }
 const status=k=>`<span class="badge ${k==='cancelled'?'grey':''}">${esc(labels[k])}</span>`
 let state,zoneId,draft,notify,rev=0,lastResult='',lastStatus,inFlight=false
+let timer,syncing=false,anterior,avisosActivos=false
 let ubicacion
 const activeZone=()=>state.zones.find(z=>z.id===zoneId)||state.zones[0]
 const route=()=>location.hash.slice(1)
@@ -91,14 +93,42 @@ function go(to){
 function header(tab){
   const u=state.user
   const active=tab==='job'?(role()==='driver'?'history':defaultTab()):tab
-  const nav=Object.entries(tabs[role()]).map(([k,title])=>`<a href="#${k}" ${active===k?'aria-current="page"':''}>${title}</a>`).join('')
+  const nav=state.pilot&&!u?'':Object.entries(tabs[role()]).map(([k,title])=>`<a href="#${k}" ${active===k?'aria-current="page"':''}>${title}</a>`).join('')
   $('#head').innerHTML=`<div class="wrap bar">
-    <a class="brand" href="#${defaultTab()}"><img src="/mark.svg" width="39" height="39" alt=""><b>DaleGo</b></a>
-    <nav aria-label="Secciones">${nav}</nav>
+    <a class="brand" href="#${defaultTab()}"><img src="/mark.svg" width="39" height="39" alt=""><b>DaleGo${state.pilot?' Piloto':''}</b></a>
+    ${nav?'<nav aria-label="Secciones">'+nav+'</nav>':''}
     <div class="tools">${state.demo&&tipoApp!=='cliente'?`<button data-act="demo" class="demo">${icon('swap',16)} ${state.trial?'Perfiles':'Demo'}</button>`:''}
+    ${state.pilot&&u&&u.role!=='admin'?'<button class="demo" data-act="avisos">Avisos</button>':''}
     ${u?`<button class="avatar" aria-label="Cuenta de ${esc(u.name)}" data-act="account">${esc(u.name.slice(0,1).toUpperCase())}</button>`:
+    state.pilot?'<button data-act="help" class="demo">Cómo probar</button>':
     state.trial?'':`<button data-act="login" class="btn dark">${icon('user',18)} Ingresar</button>`}</div></div>
-    ${state.trial?`<div class="trial-note"><strong>${u?esc(u.name)+' · ':''}Demo</strong> · Usá datos ficticios. Sin pedidos ni pagos reales.</div>`:''}`
+    ${state.pilot?'<div class="trial-note"><strong>Piloto privado</strong> · Usá datos ficticios. Sin viajes ni pagos reales.</div>':
+      state.trial?`<div class="trial-note"><strong>${u?esc(u.name)+' · ':''}Demo</strong> · Usá datos ficticios. Sin pedidos ni pagos reales.</div>`:''}`
+}
+export function portadaPiloto(tipo){
+  const prestador=tipo==='conductor'
+  const sitio=!tipo
+  const titulo=sitio?'Probá DaleGo en dos celulares':prestador?'Recibí pedidos y enviá presupuestos':'Pedí auxilio para tu auto o moto'
+  const descripcion=sitio?'Abrí Cliente en un celular y Conductor en el otro. Cada participante ingresa con su propia cuenta.':
+    prestador?'Activá tu disponibilidad y cotizá pedidos de tu zona. También podés ir en moto para hacer un service.':
+    'Marcá el punto de encuentro y compará las propuestas de los prestadores del piloto.'
+  return `<section class="hero">
+    <div class="heroCopy"><strong>${sitio?'Tucumán':prestador?'Conductor · Prestador':'Cliente'}</strong>
+    <h1>${titulo}</h1><p>${descripcion}</p>
+    ${sitio?'':`<div class="examples">
+      <button type="button" class="btn" data-act="login">Ingresar</button>
+      <button type="button" class="btn secondary" data-act="register" data-join="${prestador?1:0}">Tengo una invitación</button>
+    </div>`}</div>
+    <img class="truck" src="/auxilio.svg" width="680" height="350" alt="">
+  </section>
+  ${sitio?opcionesApps():''}
+  <section class="group stack small"><h2>${sitio?'Administración':'Cómo probar'}</h2>
+    ${sitio?`<p>Desde el panel privado podés invitar a los participantes y habilitar las fichas de los prestadores.</p>
+      <div class="examples"><button class="btn dark" data-act="login">Ingresar al panel</button>
+      <button class="btn secondary" data-act="register">Activar mi cuenta de administración</button></div>`:
+      `<p>${prestador?'Si recién te registraste, completá Mi ficha y esperá que administración la habilite. Elegí los mismos servicios y la misma localidad que el cliente.':'Elegí un servicio y una localidad que el prestador pueda atender. Dejá abierto el pedido para ver su presupuesto.'}</p>
+       <small>El piloto guarda los pedidos entre sesiones. Usá una dirección de ejemplo. Los avisos se actualizan con la app abierta.</small>`}
+  </section>`
 }
 function history(jobs){
   return `<div class="stack"><div class="flex"><h1>Mis pedidos</h1><button class="btn secondary" data-act="refresh">${icon('refresh',17)} Actualizar</button></div>${jobs.length?jobs.map(row).join(''):
@@ -136,7 +166,7 @@ function home(jobs){
     </div>`:''}</div>
     <img class="truck" src="/auxilio.svg" width="680" height="350" alt="">
     </section>
-    ${state.trial&&!tipoApp?opcionesApps():''}
+    ${(state.trial||state.pilot)&&!tipoApp?opcionesApps():''}
     ${current.length?`<div class="stack group"><h2>En curso</h2>${current.map(row).join('')}</div>`:''}
     ${bloquePortada(ctx('home',jobs))}
     <section class="group"><div class="flex"><h2>Elegí un servicio</h2><button class="link" data-act="help">¿Cómo funciona?</button></div>
@@ -219,7 +249,7 @@ function request(service){
           <input type="radio" name="vehicle_type" value="${esc(type)}" required ${draft.vehicle_type===type?'checked':''}>
           ${icon(type,26)} ${esc(name)}</label>`).join('')}</div>
       </fieldset>
-      ${state.trial?`<button type="button" class="btn secondary" data-act="fill-example">Completar con datos de ejemplo</button>`:''}
+      ${state.trial||state.pilot?`<button type="button" class="btn secondary" data-act="fill-example">Completar con datos de ejemplo</button>`:''}
       <label><span id="vehicleLabel">${esc(hints.label)}</span><input name="vehicle" value="${esc(draft.vehicle)}" required minlength="2" maxlength="100" placeholder="${esc(hints.model)}"></label>
       ${motivosHTML(service,draft.vehicle_type,draft.description)}
       <label>${esc(prompts[service]||'¿Qué necesitás resolver?')}<textarea name="description" rows="3" required minlength="3" maxlength="800" placeholder="${esc(hints.description)}">${esc(draft.description)}</textarea></label>
@@ -242,7 +272,7 @@ function request(service){
       ${state.trial||state.needs_dni?campoDni(!!state.trial):''}
       ${state.trial?`<div class="notice stack"><label class="inline"><input type="checkbox" name="simulate" ${draft.simulate===false?'':'checked'}> Recibir presupuestos simulados</label>
       <small>Usá Tafí Viejo para ver propuestas de ejemplo. Podés desmarcar esta opción y cotizar vos desde ${tipoApp?'la app Conductor en este navegador':'Perfiles'}.</small></div>`:
-      `<div class="notice">${icon('shield',20)} Solo el prestador que contrates recibirá tu dirección y teléfono. DaleGo accede para gestionar el servicio.</div>`}
+      `<div class="notice">${icon('shield',20)} ${state.pilot?'En el piloto se guardan los pedidos. Usá una dirección de ejemplo. ':''}Solo el prestador que contrates recibirá tu dirección y teléfono. DaleGo accede para gestionar el servicio.</div>`}
       ${state.exemptions.length?`<label>Canal del pedido<select name="personal_provider_id"><option value="">Pedido abierto · Comparar</option>${state.exemptions.map(x=>`<option value="${x.provider_id}" ${draft.personal_provider_id===x.provider_id?'selected':''}>Directo · ${esc(x.provider_name)}</option>`).join('')}</select></label>`:''}
       <button class="btn">Revisar pedido ${icon('arrow',18)}</button>
       <button type="button" class="link cancel-draft" data-act="cancel-draft">Cancelar solicitud</button>
@@ -255,6 +285,7 @@ function renderDemo(){
    <div class="stack small">${disponibles.map(([key,name])=>`<button data-as="${key}" class="btn secondary">${name} ${icon('arrow',17)}</button>`).join('')}</div>${state.trial&&!tipoApp?documentosDemo():''}`)
 }
 function login(kind='login',join=false){
+  if(state.pilot)return accesoPiloto({modo:kind,tipoApp,join:tipoApp?tipoApp==='conductor':join,api,signedIn,dialog,state,toast,esc,money,modal})
   if(state.trial)return renderDemo()
   const signup=kind==='register',terms=state.settings
   const provider=join?`<p class="notice">${terms.registration_cents||terms.monthly_cents?'Alta '+money(terms.registration_cents)+' · Mensualidad '+money(terms.monthly_cents)+' · Coordinación manual.':'Registro gratis y sin mensualidad.'}
@@ -289,7 +320,8 @@ function confirmRequest(){
       <small>${draft.route_m?'Trayecto orientativo en auto por OSRM.':'Estimación directa. La distancia real por calles puede ser mayor.'} Revisá ambos puntos antes de pedir propuestas.</small></div>`:`<p>${esc(z.name)} · ${esc(draft.address)}</p>
     <small>${draft.lat!=null?'Punto fijado en '+pointText(draft)+'. El GPS está detenido.':'La búsqueda usará el centro de la localidad. Confirmá que la dirección esté dentro de la zona.'}</small>`}
     <small>${direct?'Pedido dirigido a '+esc(direct.provider_name):'Pedido abierto a prestadores compatibles.'} Se envía una solicitud de presupuesto. Todavía no contrataste un servicio.</small>
-    ${state.trial?`<p class="notice">Al simular, el punto y la dirección se guardan en tu práctica hasta una hora. No se contactará a ningún prestador real.</p>`:''}
+    ${state.pilot?'<p class="notice">El pedido queda guardado y se comparte con los prestadores del piloto. No se realiza un viaje ni se cobra.</p>':
+      state.trial?`<p class="notice">Al simular, el punto y la dirección se guardan en tu práctica hasta una hora. No se contactará a ningún prestador real.</p>`:''}
     <button class="btn" data-act="send">${state.trial?'Simular pedido':'Solicitar presupuestos'}</button><button class="btn secondary" data-act="close">Editar</button></div>`)
 }
 async function signedIn(user){
@@ -300,6 +332,74 @@ async function signedIn(user){
   else go(user.role==='provider'?'jobs':user.role==='admin'?'overview':'home')
 }
 function ctx(tab,jobs){return {state,tab,jobs,esc,api,date,money,status,go,refresh,toast}}
+// Las novedades se comparan por cuenta y vista. El aviso nunca incluye datos
+// del pedido ni mensajes en la pantalla de bloqueo del celular.
+export function resumenPiloto(user,tab,jobs,data,profile){
+  if(!user||user.role==='admin')return
+  const detalle=data?.job
+  const actuales=detalle?[detalle]:jobs
+  return {usuario:user.id,rol:user.role,vista:detalle?.id||tab,habilitado:!!profile?.approved,
+    pedidos:new Map(actuales.map(j=>[j.id,{estado:j.status,cotizado:j.quoted,cantidad:j.quote_count}])),
+    mensaje:data?.messages?.filter(m=>m.actor_id!==user.id).at(-1)?.id}
+}
+export function novedadPiloto(prev,next){
+  if(!prev||!next||prev.usuario!==next.usuario||prev.vista!==next.vista||prev.rol!==next.rol)return ''
+  if(next.rol==='provider'&&!prev.habilitado&&next.habilitado)return 'Se habilitó tu ficha de prestador.'
+  for(const [id,item] of next.pedidos){
+    const old=prev.pedidos.get(id)
+    if(!old){
+      if(next.rol==='provider'&&item.estado==='open'&&!item.cotizado)return 'Hay un nuevo pedido para cotizar.'
+      continue
+    }
+    if(item.estado!==old.estado){
+      if(next.rol==='provider'&&item.estado==='accepted')return 'El cliente eligió tu presupuesto.'
+      return 'Cambio en tu pedido · '+(labels[item.estado]||'Revisá el detalle.')
+    }
+    if(next.rol==='driver'&&item.cantidad>old.cantidad)return 'Recibiste un nuevo presupuesto.'
+  }
+  if(next.mensaje&&next.mensaje!==prev.mensaje)return 'Tenés un mensaje en el pedido.'
+  return ''
+}
+function opcionesAvisos(){
+  const admitido=globalThis.Notification?.requestPermission&&navigator.serviceWorker?.getRegistration
+  dialog('Avisos del piloto',`<div class="stack"><p>Las novedades aparecen en la app mientras tengas abierta la lista de pedidos o el detalle de uno. La pantalla se actualiza cada 6 segundos, sin borrar lo que estés escribiendo.</p>
+    ${!admitido?'<small>Este navegador admite avisos dentro de la app.</small>':
+      Notification.permission==='denied'?'<small>El navegador bloqueó los avisos del sistema. Podés habilitarlos en los permisos del sitio.</small>':
+      `<p>También podés recibir un aviso del sistema durante esta sesión mientras la app esté en primer plano.</p>
+       <button class="btn" data-act="activar-avisos">${avisosActivos?'Desactivar':'Activar'} avisos del sistema</button>`}
+    </div>`)
+}
+async function cambiarAvisos(){
+  if(avisosActivos)avisosActivos=false
+  else{
+    const cuenta=state.user.id
+    const permiso=await Notification.requestPermission()
+    if(state.user?.id!==cuenta)return
+    if(permiso!=='granted')return toast('Los avisos seguirán apareciendo dentro de la app.')
+    avisosActivos=true
+  }
+  modal.close()
+  toast(avisosActivos?'Avisos activados para esta sesión.':'Solo verás avisos dentro de la app.')
+}
+async function avisar(texto){
+  if(!texto||document.hidden)return
+  toast(texto)
+  if(!avisosActivos||globalThis.Notification?.permission!=='granted')return
+  try{
+    const cuenta=state.user.id
+    const registro=await navigator.serviceWorker.getRegistration()
+    if(!registro||!avisosActivos||document.hidden||state.user?.id!==cuenta)return
+    await registro.showNotification('DaleGo Piloto',{body:texto,tag:'piloto-'+tipoApp,icon:'/icon-192.png',data:{app:tipoApp}})
+  }catch{avisosActivos=false}
+}
+async function actualizarSiVisible(){
+  if(!state?.user||document.hidden||inFlight||syncing)return
+  const page=route()||defaultTab()
+  const listado=['history','jobs','home','overview'].includes(page)
+  if(!page.startsWith('job/')&&(!listado||!state.pilot&&editing()))return
+  syncing=true
+  try{await refresh(true)}finally{syncing=false}
+}
 async function refresh(quiet=false){
   const version=++rev
   try{
@@ -318,30 +418,44 @@ async function refresh(quiet=false){
       main.replaceChildren()
       quiet=false
     }
+    if(nextState.pilot&&!state?.pilot){
+      clearInterval(timer)
+      timer=setInterval(actualizarSiVisible,6000)
+    }
+    if(!nextState.user||state?.user?.id!==nextState.user.id){
+      anterior=undefined
+      avisosActivos=false
+    }
     state=nextState
     const [target,key]=route().split('/')
-    const tab=Object.hasOwn(tabs[role()],target)||target==='job'&&state.user||target==='request'&&role()==='driver'?target:defaultTab()
+    const invitado=state.pilot&&!state.user
+    const tab=invitado?defaultTab():Object.hasOwn(tabs[role()],target)||target==='job'&&state.user||target==='request'&&role()==='driver'?target:defaultTab()
     const jobView=tab==='job'&&/^[a-z0-9-]+$/i.test(key||'')
     let jobs=[],data
     if(jobView) data=await api('/api/jobs/'+key)
     else if(state.user&&!['request','profile','account','rules','zones','incidents','ledger','providers','consultas'].includes(tab)) jobs=(await api('/api/jobs')).jobs
     if(version!==rev) return
     const result=JSON.stringify([route(),state,jobs,data])
+    if(state.pilot){
+      const actual=resumenPiloto(state.user,tab,jobs,data,state.profile)
+      if(quiet)void avisar(novedadPiloto(anterior,actual))
+      anterior=actual
+    }
     // Una cancelación retira los datos privados aun con un mensaje en edición.
     if(data?.job.status==='cancelled'&&lastStatus!=='cancelled')quiet=false
-    if(quiet&&(result===lastResult||editing())) return
+    if(quiet&&(result===lastResult&&!(state.pilot&&tab==='overview')||editing())) return
     const c=ctx(tab,jobs)
-    const html=jobView?detail(c,data):tab==='consultas'&&role()==='admin'?await informeConsultas(c):
+    const html=invitado?portadaPiloto(tipoApp):jobView?detail(c,data):tab==='consultas'&&role()==='admin'?await informeConsultas(c):
       role()!=='driver'?await panel(c):tab==='history'?history(jobs):tab==='request'?request(key):home(jobs)
     if(version!==rev||quiet&&editing()) return
     lastResult=result
     lastStatus=data?.job.status
     header(tab)
     ubicacion?.destroy();ubicacion=null
-    const instalar=state.trial&&tipoApp&&tab===defaultTab()
+    const instalar=(state.trial||state.pilot)&&tipoApp&&tab===defaultTab()
     main.innerHTML=(instalar?barraInstalacion(tipoApp):'')+html
     if(instalar)conectarInstalacion(main)
-    if(tab==='home'&&role()==='driver')conectarConsultas(c,main)
+    if(tab==='home'&&!invitado&&role()==='driver')conectarConsultas(c,main)
     if(tab==='consultas'&&role()==='admin')conectarInforme(c,main)
     const form=tab==='request'&&$('#request')
     if(form&&draft){
@@ -350,7 +464,7 @@ async function refresh(quiet=false){
     }
     const chat=$('.chat')
     if(chat)chat.scrollTop=chat.scrollHeight
-    if(!quiet) document.title=(main.querySelector('h1')?.textContent||'Asistencia')+' · DaleGo'+(tipoApp==='cliente'?' Cliente':tipoApp==='conductor'?' Conductor':'')
+    if(!quiet) document.title=(main.querySelector('h1')?.textContent||'Asistencia')+' · DaleGo'+(state.pilot?' Piloto':'')+(tipoApp==='cliente'?' Cliente':tipoApp==='conductor'?' Conductor':'')
   }catch(error){
     if(version!==rev) return
     if(quiet&&![401,403,404].includes(error.status)){toast('No pudimos actualizar. Revisá tu conexión.');return}
@@ -363,7 +477,7 @@ async function refresh(quiet=false){
   }
 }
 function editing(){
-  return modal.open||inFlight||main.querySelector('form:focus-within,form[data-dirty],details[open]')||document.hidden
+  return modal.open||inFlight||main.querySelector('form:focus-within,form[data-dirty],details[open],[aria-busy="true"]')||document.hidden
 }
 async function guard(action){
   if(inFlight) return
@@ -400,7 +514,7 @@ if(typeof document!=='undefined'){
           return go('job/'+job)
         }
         case 'fill-example':{
-          if(!state.trial||!draft)return
+          if((!state.trial&&!state.pilot)||!draft)return
           const form=$('#request')
           const type=form.elements.vehicle_type.value||'moto'
           const hints=requestHints(draft.service,type)
@@ -440,11 +554,21 @@ if(typeof document!=='undefined'){
           draft=null
           return go('profile')
         }
-        case 'account':return dialog(state.user.name,`<p>${names[role()]} · ${esc(state.user.phone)}</p><button class="btn secondary" data-act="logout">Cerrar sesión</button>`)
-        case 'logout':await api('/api/logout',{});modal.close();draft=null;return tipoApp?location.assign('/'):go('home')
+        case 'account':return dialog(state.user.name,`<div class="stack small">
+          <p>${names[role()]} · ${esc(state.user.phone)}</p>
+          ${state.pilot&&role()==='admin'?'<button class="btn" data-act="invitar">Invitar al piloto</button>':''}
+          ${state.pilot?'<button class="btn secondary" data-act="resguardo">Código de recuperación</button>':''}
+          <button class="btn secondary" data-act="logout">Cerrar sesión</button></div>`)
+        case 'invitar':if(state.pilot&&state.user?.role==='admin')return login('invitar')
+          return
+        case 'resguardo':if(state.pilot&&state.user)return login('resguardo')
+          return
+        case 'avisos':return opcionesAvisos()
+        case 'activar-avisos':return cambiarAvisos()
+        case 'logout':await api('/api/logout',{});modal.close();draft=null;return tipoApp&&!state.pilot?location.assign('/'):go('home')
         case 'login':return login('login',el.dataset.join==='1')
         case 'register':return login('register',el.dataset.join==='1')
-        case 'join':if(tipoApp==='cliente')return location.assign('/conductor/')
+        case 'join':if(state.pilot||tipoApp==='cliente')return location.assign('/conductor/')
           return state.trial?signedIn((await api('/api/demo',{as:'second'})).user):login('register',true)
         case 'zones':return dialog('Zona de asistencia',`<form class="stack" id="zones"><label>Localidad<select name="zone_id" required>${options(activeZone())}</select></label><button class="btn">Elegir localidad</button></form>`)
         case 'gps':return locateRequest($('#request'),draft,state.zones,navigator.geolocation)
@@ -462,7 +586,12 @@ if(typeof document!=='undefined'){
           draft=null
           modal.close()
           return go('home')
-        case 'help':if(tipoApp)return dialog('Cómo funciona',tipoApp==='conductor'?
+        case 'help':if(state?.pilot)return dialog('Cómo probar DaleGo',`<ol class="instructions">
+          <li>En un celular abrí Cliente y en otro Conductor. Ingresá en cada uno con su propia cuenta.</li>
+          <li>El prestador necesita una ficha habilitada y disponible. En la misma localidad, pedí un servicio que pueda atender.</li>
+          <li>El prestador abre Pedidos y cotiza. El cliente elige la oferta y ambos pueden conversar hasta finalizar la prueba.</li>
+          </ol><p>Los pedidos y las conversaciones quedan guardados. Administración puede revisarlos. Usá solo datos ficticios y no envíes dinero. Este piloto no presta asistencia real.</p>`)
+          if(tipoApp)return dialog('Cómo funciona',tipoApp==='conductor'?
           '<p>En Pedidos elegí una solicitud compatible para cotizar. Desde Perfiles podés probar un prestador en moto, una grúa o un móvil de auxilio. Completá Mi ficha para revisar tus servicios y la documentación de ejemplo.</p><p>Los datos de prueba se borran al reiniciar o al cumplir una hora. No hay viajes ni cobros reales.</p>':
           '<p>Elegí el servicio y el vehículo. Usá datos de ejemplo y revisá la solicitud. Podés recibir propuestas simuladas o probar la app Conductor en el mismo navegador para cotizar.</p><p>Los datos de prueba se borran al reiniciar o al cumplir una hora. No hay viajes ni cobros reales.</p>')
           return dialog('Cómo funciona',state.trial?
@@ -530,9 +659,9 @@ if(typeof document!=='undefined'){
       }
       if(!f.dataset.op)return
       if(b.stars)b.stars=Number(b.stars)
-      const question=b.status==='completed'?'¿Confirmás que terminaste el servicio? Se registrará la comisión acordada.':
+      const question=b.status==='completed'?(state.pilot?'¿Finalizás la prueba? Se registrará una comisión simulada.':'¿Confirmás que terminaste el servicio? Se registrará la comisión acordada.'):
         b.status==='cancelled'&&!f.hasAttribute('data-confirm-cancel')?'¿Confirmás que querés cancelar este pedido?':
-        b.quote_id?confirmarPropuesta(f,b.payment,state.demo):''
+        b.quote_id?confirmarPropuesta(f,b.payment,state.demo||state.pilot):''
       if(question&&!confirm(question))return
       try{await api('/api/jobs/'+f.dataset.id+'/'+f.dataset.op,b)}
       catch(error){
@@ -548,17 +677,13 @@ if(typeof document!=='undefined'){
     })
   })
   window.addEventListener('pagehide',()=>ubicacion?.pause())
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)ubicacion?.pause()})
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)ubicacion?.pause();else if(state?.pilot)void actualizarSiVisible()})
   window.addEventListener('hashchange',()=>{
     ubicacion?.destroy();ubicacion=null
     if(!route().startsWith('request/'))draft=null
     modal.close();window.scrollTo(0,0);refresh()
   })
-  setInterval(()=>{
-    if(!state?.user||document.hidden||inFlight)return
-    const page=route()||defaultTab()
-    if(page.startsWith('job/')||(!editing()&&/^(history|jobs|home|overview)/.test(page)))return refresh(true)
-  },12000)
+  timer=setInterval(actualizarSiVisible,12000)
   if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{})
   refresh()
 }

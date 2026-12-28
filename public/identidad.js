@@ -53,14 +53,14 @@ function camposPersonales(){
       <div class="id-preview" aria-live="polite"></div>
     </details>`
 }
-export function solicitudDocumentos(p,trial){
+export function solicitudDocumentos(p,trial,pilot=false){
   const renovar=p?.documentation?.valid
   return `<section class="id-section"><h2>Documentación del prestador</h2>
     ${estadoDocumentos(p)}
-    ${trial?'<small>Demo sin archivos ni datos personales. Usá los documentos de ejemplo.</small>':''}
-    ${renovar?`<label class="pa-check"><input type="checkbox" name="renovar_documentos" value="1"> ${trial?'Practicar la presentación de documentos':'Actualizar mis documentos'}</label>`:''}
+    ${pilot?'<small>En el piloto solo se usan documentos ficticios.</small>':trial?'<small>Demo sin archivos ni datos personales. Usá los documentos de ejemplo.</small>':''}
+    ${renovar?`<label class="pa-check"><input type="checkbox" name="renovar_documentos" value="1"> ${trial||pilot?'Practicar la presentación de documentos':'Actualizar mis documentos'}</label>`:''}
     <fieldset class="id-fields" data-doc-fields ${renovar?'hidden disabled':''}>
-      ${trial?adjuntosDemo():camposPersonales()}
+      ${trial||pilot?adjuntosDemo():camposPersonales()}
       <small>Al guardar la documentación, la ficha queda pendiente de revisión. Necesitás una nueva aprobación para recibir pedidos.</small>
     </fieldset>
   </section>`

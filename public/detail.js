@@ -94,6 +94,7 @@ export function cancelJob(el,dialog,modal,esc){
 export function detail(ctx,data){
   const {job:j,contract:c,events,quotes,review,incidents,messages}=data
   const {state,esc:e,money,date,status}=ctx
+  const simulado=state.trial||state.pilot
   const {role,id}=state.user,driver=role==='driver',provider=role==='provider',admin=role==='admin'
   const open=j.status==='open',cancelled=j.status==='cancelled',done=j.status==='completed'
   const canCancel=!cancelled&&!done&&(admin||driver&&(open||j.status==='accepted'))
@@ -183,11 +184,12 @@ export function detail(ctx,data){
       <div class="comparar-total"><dt>Total</dt><dd>${money(q.total)}</dd></div></dl>
       ${q.note?`<p class="prose">${e(q.note)}</p>`:''}`
     const choose=payments?post('accept',`<input type="hidden" name="quote_id" value="${e(q.id)}">
-      <label>${state.trial?'Medio de pago simulado':'Pago directo al prestador'}
+      <label>${simulado?'Medio de pago simulado':'Pago directo al prestador'}
         <select name="payment" required>${payments}</select></label>
-      <small>${state.trial?'La simulación no realiza cobros ni envía una grúa o un técnico.':
+      <small>${state.pilot?'El prestador elegido verá los datos de encuentro del piloto. No transfieras dinero.':
+        state.trial?'La simulación no realiza cobros ni envía una grúa o un técnico.':
         'Solo el prestador que elijas recibirá tu teléfono y '+(towing?'las dos direcciones.':'la ubicación.')}</small>`,
-      (state.trial?'Simular por ':'Elegir por ')+money(q.total)):'<p class="notice">No hay medios de pago habilitados.</p>'
+      (simulado?'Simular por ':'Elegir por ')+money(q.total)):'<p class="notice">No hay medios de pago habilitados.</p>'
     return `<article class="offer stack comparar-ficha${unavailable?' comparar-inactiva':''}" ${ranks}>
       ${wins.length?`<div class="comparar-ventajas">${wins.map(w=>`<span class="badge">${w}</span>`).join('')}</div>`:''}
       <div class="flex comparar-nombre"><h3>${e(q.provider_name)}</h3><strong class="price">${money(q.total)}</strong></div>
@@ -213,7 +215,7 @@ export function detail(ctx,data){
   const move=provider&&next[j.status]?post('status',`<input type="hidden" name="status" value="${next[j.status][0]}">`,towing?etapas[j.status]:next[j.status][1]):''
   const reason={personal:'Exenta por canal personal',promotion:'Exenta por promoción',disabled:'Comisión suspendida'}
   const terms=!c?'':cancelled?'<div class="notice">Pedido cancelado. No se generó comisión.</div>':
-    `<div class="notice">${state.trial?'Pago simulado':'Pago directo'} · ${c.payment==='cash'?'Efectivo':'Transferencia'}${!driver?
+    `<div class="notice">${simulado?'Pago simulado':'Pago directo'} · ${c.payment==='cash'?'Efectivo':'Transferencia'}${!driver?
     `<p>Base ${money(c.base)} · Comisión ${money(c.commission)}</p>
     <small>${e(reason[c.terms.exemption_reason]??'Tasa pactada del '+String(c.terms.commission_bps/100).replace('.',',')+' %')} · ${done?'Cargo registrado':'Se registra al finalizar'}</small>`:''}</div>`
   const chat=messages.map(m=>`<div class="bubble ${id===m.actor_id?'mine':''}"><small>${e(m.actor_name)} · ${date(m.created_at)}</small><p class="prose">${e(m.body)}</p></div>`).join('')
