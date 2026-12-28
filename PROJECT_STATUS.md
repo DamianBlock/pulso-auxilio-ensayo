@@ -1,5 +1,11 @@
 # Estado de DaleGo
 
+## Acceso del titular en /admin · 28 de diciembre de 2026
+
+**1.0.0-pilot.13** · La dirección de entrada e inicio de DaleGo Gestión en el piloto es /admin. Las variantes /admin/, /gestion y /gestion/ redirigen a esa dirección. Se mantuvieron el identificador de la PWA, la URL del manifiesto y los íconos. El reintento sin conexión vuelve a /admin. La portada, Cliente y Conductor siguen sin publicar el acceso. Se conserva la sesión administrativa y la autorización de la API por rol y recurso.
+
+Con Node 24.15.0 pasaron npm run check y 214 de 214 pruebas de npm test con datos de prueba. Se verificaron las redirecciones, rutas inválidas, el rechazo de canales de administración no válidos, la instalación simulada y la ausencia de acceso al panel en la demo. No se comprobó la actualización de un ícono instalado en un dispositivo físico.
+
 ## Menú y navegación móvil por perfil · 28 de diciembre de 2026
 
 **1.0.0-pilot.12** · En Cliente y Conductor se adaptó la navegación de Mueve a las funciones del piloto. El menú lateral incluye cuenta, avisos, privacidad y salida. La barra inferior en celulares y en modo instalado responde a toques para conservar el desplazamiento del mapa. Antes del ingreso muestra Inicio, Ingresar, Registro y Ayuda. El acceso de Gestión conserva su propia instalación y requiere la cuenta del titular.
