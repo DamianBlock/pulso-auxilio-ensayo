@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {portadaPiloto,resumenPiloto,novedadPiloto} from '../public/app.js'
+import {portadaGestion} from '../public/inicio-piloto.js'
 import {accesoPiloto,pendientesPiloto,preferenciasPiloto} from '../public/acceso-piloto.js'
 import {documents,statements} from '../src/documentos.mjs'
 import {command,panel} from '../public/panels.js'
@@ -63,7 +64,16 @@ test('el alta de conductor manda booleanos, versión vista y tarifas con o sin c
 test('las portadas privadas separan acceso, invitación, instalación y administración',()=>{
   const sitio=portadaPiloto('')
   assert.match(sitio,/href="\/cliente\/"[\s\S]*href="\/conductor\/"/)
-  assert.match(sitio,/Ingresar al panel/)
+  assert.doesNotMatch(sitio,/administración|Ingresar al panel|data-act="register"|\/gestion/i)
+  assert.match(sitio,/service en moto/i)
+  assert.match(portadaGestion(),/Ingresar al panel/)
+  assert.doesNotMatch(portadaGestion(),/data-act="register"|Instalar /)
+  assert.match(portadaGestion(true),/Activar mi cuenta de administración/)
+  let acceso
+  accesoPiloto({...vista,modo:'login',tipoApp:'',state:base,dialog:(_,html)=>{acceso=html},
+    modal:{querySelector:()=>({querySelector(){},addEventListener(){}})}})
+  assert.match(acceso,/Olvidé mi contraseña/)
+  assert.doesNotMatch(acceso,/data-act="register"|invitación/)
   for(const tipo of ['cliente','conductor']){
     const html=portadaPiloto(tipo)
     assert.match(html,/data-act="login"/)

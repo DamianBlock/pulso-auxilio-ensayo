@@ -6,13 +6,13 @@ import {inProcess} from './support/http.mjs'
 import {portadaPiloto,inicioCliente,motivoRapido,cabeceraPedido} from '../public/inicio-piloto.js'
 
 test('cada portada anuncia su perfil y carga únicamente la escena correspondiente',()=>{
-  for(const [perfil,foto] of [['','grua'],['cliente','mecanica'],['conductor','moto']]){
+  for(const [perfil,foto] of [['','moto-ruta'],['cliente','mecanica'],['conductor','moto-service']]){
     const page=portadaPiloto(perfil)
     assert.equal(page.match(/<img /g)?.length,1)
     assert.ok(page.includes('/'+foto+'-v1.webp'))
     assert.match(page,/ilustrativas generadas con IA/)
   }
-  assert.match(cabeceraPedido('maintenance','Service'),/moto-v1.webp/)
+  assert.match(cabeceraPedido('maintenance','Service'),/moto-service-v1.webp/)
   assert.match(cabeceraPedido('tow','Grúa'),/grua-v1.webp/)
   assert.doesNotMatch(cabeceraPedido('tire','Gomería'),/img/)
 })
@@ -51,7 +51,7 @@ test('el piloto sirve imágenes WebP livianas y mantiene privadas las cuentas',a
     assert.equal(res.status,200)
     assert.match(res.headers.get('cache-control'),/no-store/)
   }
-  for(const tipo of ['grua','mecanica','moto']){
+  for(const tipo of ['grua','mecanica','moto','moto-ruta','moto-service']){
     const res=await get('/'+tipo+'-v1.webp')
     assert.equal(res.status,200)
     assert.equal(res.headers.get('content-type'),'image/webp')
@@ -61,6 +61,61 @@ test('el piloto sirve imágenes WebP livianas y mantiene privadas las cuentas',a
     assert.ok(raw.length<160000)
   }
   assert.equal((await get('/api/account')).status,401)
+  const panel=await get('/gestion/')
+  assert.equal(panel.status,200)
+  assert.match(panel.headers.get('x-robots-tag'),/noindex/)
+  assert.match(panel.headers.get('cache-control'),/no-store/)
+  const html=await panel.text()
+  assert.match(html,/Gestión · DaleGo Piloto/)
+  assert.doesNotMatch(html,/rel="manifest"|Invitar al piloto|Prestadores pendientes/)
+  const redirect=await get('/gestion')
+  assert.equal(redirect.status,308)
+  assert.equal(redirect.headers.get('location'),'/gestion/')
+  for(const path of ['/gestion/manifest.webmanifest','/gestion/admin','/gestion//','/gestion/api/state']){
+    assert.equal((await get(path)).status,404)
+  }
+  assert.equal((await get('/api/admin/consultas')).status,401)
+})
+
+test('la demo independiente no tiene una página de gestión del piloto',async t=>{
+  const app=await start({demo:true,trial:true,example:true,publicOrigin:'https://demo.invalid',filename:':memory:',url:'',listen:false})
+  t.after(()=>app.close())
+  const res=await inProcess(app.server,new URL('/gestion/','http://127.0.0.1'),{
+    method:'GET',headers:{Host:'demo.invalid'},signal:AbortSignal.timeout(10000)
+  })
+  assert.equal(res.status,404)
+})
+
+test('la portada no consulta datos de sesión ni restaura el panel con una ruta privada',async t=>{
+  const handlers={},location={pathname:'/',hash:'#overview'},calls=[]
+  const on=(name,fn)=>{handlers[name]=fn}
+  const main={},head={},modal={addEventListener(){},close(){},querySelector(){},showModal(){}}
+  const nodes={'#head':head,'#main':main,'#modal':modal}
+  const document={body:{classList:{contains:k=>k==='piloto'}},addEventListener:on,querySelector:s=>nodes[s]}
+  const window={addEventListener:on,scrollTo(){}}
+  const fetch=async(path,options)=>{
+    calls.push([path,options.credentials])
+    return Response.json({pilot:true,user:{role:'admin',name:'Titular',id:'titular'}})
+  }
+  for(const [key,value] of Object.entries({document,window,location,fetch,setInterval:()=>{}})){
+    const saved=Object.getOwnPropertyDescriptor(globalThis,key)
+    t.after(()=>{if(saved)Object.defineProperty(globalThis,key,saved);else delete globalThis[key]})
+    Object.defineProperty(globalThis,key,{configurable:true,writable:true,value})
+  }
+  await import('../public/app.js?portada-piloto-sin-sesion')
+  for(const hash of ['#overview','#activar','#consultas','#job/123']){
+    location.hash=hash
+    handlers.hashchange()
+    await new Promise(resolve=>setImmediate(resolve))
+    assert.match(main.innerHTML,/moto-ruta-v1.webp/)
+    assert.doesNotMatch(head.innerHTML+main.innerHTML,/Titular|Administración|Ingresar al panel|Activar mi cuenta|Invitar al piloto/)
+  }
+  assert.deepEqual(calls,[])
+  const help={dataset:{act:'help'},closest:()=>help,matches:()=>false}
+  handlers.click({target:help})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(calls,[['/api/state','omit']])
+  assert.doesNotMatch(modal.innerHTML,/Titular|Invitar al piloto/)
 })
 
 test('desde el inicio se precarga el motivo y solo se enciende y apaga el GPS al tocarlo',async t=>{

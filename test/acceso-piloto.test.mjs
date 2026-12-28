@@ -64,10 +64,12 @@ test('altas privadas por rol y uso único, sin administración pública ni acces
   assert.deepEqual(await db.get('SELECT * FROM pilot_recovery WHERE user_id=?',user.id),{user_id:user.id,token_hash:hash(recovery)})
   await client('/api/register',{...driver,legal,invitation,phone:'3810000110'},403)
   await client('/api/pilot/invite',{role:'provider'},403)
+  await client('/api/admin/consultas',undefined,403)
   await root('/api/register',{...admin,legal,phone:'3810000112',invitation:await seed('admin')},403)
   const providerToken=await root('/api/pilot/invite',{role:'provider'})
   assert.equal((await pro('/api/register',{...provider,legal:acceptance,invitation:providerToken.invitation})).user.role,'provider')
   await pro('/api/admin/consultas',undefined,403)
+  await pro('/api/pilot/invite',{role:'driver'},403)
   assert.ok(!JSON.stringify(await root('/api/state')).includes(registered.recovery))
 })
 test('el alta exige la versión vigente y cada decisión obligatoria sin gastar la invitación ante un rechazo',async t=>{
