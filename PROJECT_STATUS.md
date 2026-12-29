@@ -1,5 +1,13 @@
 # Estado de DaleGo
 
+## Captación del interior y mapa de Tucumán · 29 de diciembre de 2026
+
+La versión 1.0.0-pilot.16 incorpora el mapa interactivo de los 17 departamentos en Administración → Captación, con filtros por área, corredor, departamento, localidad y asistencia móvil. El catálogo permite 49 localidades y zonas. El grupo Interior excluye las cuatro zonas iniciales. Los corredores representan accesos de referencia. El mapa se dibuja localmente a partir de [la lámina vial de RIDES](https://rides.producciontucuman.gob.ar/wp-content/uploads/2025/05/Distribucion-de-la-Red-Terciaria-Prov.-de-Tucuman.pdf). Los conteos reflejan los filtros y permiten comparar departamentos antes de elegir uno para ver sus fichas. El botón Móvil confirmado muestra solamente confirmaciones explícitas de fichas en etapa Verificado. Para filtrar también la agenda se usa Asistencia móvil → Confirmada. Cambiar de etapa borra la confirmación. No se modifica la cobertura de pedidos.
+
+Se seleccionaron 150 candidatos en 41 localidades de 15 departamentos, tras depurar 217 referencias comerciales y cotejar los teléfonos con la agenda previa. Fuentes individuales en las fichas. Ningún nombre, teléfono ni dirección de la carga se incorpora al código. Quedan por verificar la vigencia de cada publicación, la cobertura real, los tramos y los horarios. La publicación de teléfono o WhatsApp no otorga permiso de contacto. No se enviaron mensajes ni se activaron cuentas.
+
+La migración 011 de SQLite y PostgreSQL conserva las fichas y sus permisos, amplía las localidades permitidas y suma mobile_since. En la base principal se requiere UPDATE de esa columna para el rol de aplicación, sin autorización general de edición. Ensayo PostgreSQL con 100 registros ficticios previos y 150 adicionales, una confirmación de prueba y reversión al esquema original de la rama aislada. En Node 24.15.0 pasaron npm run check y las 253 pruebas, sin omitidas. La previsualización por localhost agotó el tiempo de espera. Comprobar el resultado del despliegue por separado.
+
 ## Mi taller y controles del piloto · 29 de diciembre de 2026
 
 **1.0.0-pilot.15 · esquemas 009 y 010.** La agenda privada, clientes, consultas del QR, turnos, presupuestos PDF, historial, recordatorios y caja corresponden a cada prestador. Los trabajos propios se guardan en tablas separadas, con restricción de comisión cero y sin asientos del mercado. La tarjeta pública requiere una acción voluntaria y ficha habilitada. Al retirarla se invalida su enlace. Las consultas desde la app Cliente requieren sesión y no producen pedidos.
