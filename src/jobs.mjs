@@ -1,5 +1,6 @@
 import { check, str, int, coord, distance, id, now, SERVICES, isLegacyService, VEHICLE_TYPES, settingsOf, profileRow, audit } from './util.mjs'
 import { calculate, totals, concepts } from './money.mjs'
+import { changeOrder, noPending, settlement, changesFor } from './adicionales.mjs'
 
 const next = Object.freeze({
   accepted: 'en_route', en_route: 'arrived', arrived: 'working', working: 'completed'
@@ -31,6 +32,13 @@ async function canOffer(db, job, providerId, knownProfile) {
 
 function visibleInArea(job, profile) {
   return matches(job, profile) && distance(profile.lat, profile.lon, job.lat, job.lon) <= profile.radius_km
+}
+
+// La ficha puede cambiar de vehículo sin cambiar el medio de llegada.
+// Las ofertas anteriores a la nueva revisión quedan solo como historial.
+function currentOffer(profile, createdAt) {
+  const cutoff = profile.documentation?.quoted_through
+  return !cutoff || createdAt > cutoff
 }
 
 // Los campos de texto no son un canal de contacto. El filtrado reduce
@@ -150,7 +158,7 @@ function reputation(q, actors) {
   return {rating: q.rating === null ? null : Number(q.rating), review_count:Number(q.review_count), demo_rating:false}
 }
 
-async function detail(db, user, row, profile, demoActors) {
+async function detail(db, user, row, profile, demoActors, pilot) {
   const provider = user.role === 'provider'
   const authorized = participant(row, user) || user.role === 'admin'
   if (!authorized) {
@@ -177,10 +185,13 @@ async function detail(db, user, row, profile, demoActors) {
   const openForDriver = user.role === 'driver' && row.status === 'open'
   const eligible = new Set()
   if (openForDriver && rawQuotes.length) {
-    const profiles = await db.all(`SELECT p.*, z.active AS zone_active FROM providers p
+    const profiles = await db.all(`SELECT p.*, z.active AS zone_active, q.created_at AS quoted_at FROM providers p
       JOIN zones z ON z.id = p.zone_id JOIN quotes q ON q.provider_id = p.id
       WHERE q.job_id = ? AND q.transport = p.transport`, row.id)
-    for (const p of profiles) if (visibleInArea(row, profileRow(p))) eligible.add(p.id)
+    for (const p of profiles) {
+      const candidate=profileRow(p)
+      if (visibleInArea(row,candidate) && currentOffer(candidate,p.quoted_at)) eligible.add(p.id)
+    }
   }
   const quotes = rawQuotes.map(q => {
     const filter = user.role === 'driver' && (row.quote_id !== q.id || row.status === 'cancelled')
@@ -214,6 +225,10 @@ async function detail(db, user, row, profile, demoActors) {
   if (row.provider_id) {
     const contract = await db.get('SELECT * FROM contracts WHERE job_id = ?', row.id)
     if (contract) result.contract = { ...contract, terms: JSON.parse(contract.terms) }
+    if (contract && pilot && row.status !== 'cancelled') {
+      result.additions = await changesFor(db, row.id)
+      result.settlement = await settlement(db, row.id)
+    }
     result.messages = await db.all(`SELECT m.*, u.name AS actor_name FROM messages m
       JOIN users u ON u.id = m.actor_id WHERE m.job_id = ? ORDER BY m.created_at, m.id`, row.id)
     result.review = await db.get('SELECT * FROM reviews WHERE job_id = ?', row.id) || null
@@ -311,7 +326,10 @@ async function quote(db, user, job, body, profile) {
   }
   const note = str(body.note ?? '', body.extra || body.other ? 3 : 0, 800, 'Detalle de la propuesta')
   const quoteId = id()
-  const stamp = now()
+  // Aun si se solapan dos escrituras en el mismo milisegundo, la oferta
+  // posterior tiene que distinguirse de las de la ficha reemplazada.
+  const cutoff = profile.documentation.quoted_through
+  const stamp = cutoff ? new Date(Math.max(Date.now(), Date.parse(cutoff) + 1)).toISOString() : now()
   const approachKm = Math.round(distance(profile.lat, profile.lon, job.lat, job.lon) * 10) / 10
   await db.run(`INSERT INTO quotes
     (id, job_id, provider_id, travel, labor, extra, materials, parts, other, note, eta_min, created_at, transport, distance_km)
@@ -331,6 +349,8 @@ async function accept(db, user, job, body) {
   check(profile && await canOffer(db, job, chosen.provider_id,profile), 'El prestador ya no está disponible para este pedido.', 409)
   check(chosen.transport === profile.transport,
     'El prestador cambió su medio de llegada. Elegí otra propuesta o iniciá un pedido nuevo.',409)
+  check(currentOffer(profile,chosen.created_at),
+    'La ficha cambió después del presupuesto. Elegí otra propuesta o iniciá un pedido nuevo.',409)
   const settings = await settingsOf(db)
   const payment = body.payment
   check((payment === 'cash' && settings.cash_enabled) ||
@@ -345,7 +365,7 @@ async function accept(db, user, job, body) {
   const { total, base, commission } = calculate(chosen, settings, Boolean(reason))
   // El volumen de servicios y todos los saldos derivados deben seguir siendo
   // representables por la API. Reservar margen al contratar evita trabar el cierre.
-  const { volume } = await db.get(`SELECT COALESCE(SUM(c.total), 0) AS volume FROM contracts c
+  const { volume } = await db.get(`SELECT COALESCE(SUM(c.total), 0) AS volume FROM effective_contracts c
       JOIN jobs j ON j.id = c.job_id WHERE j.status <> 'cancelled'`)
   check(BigInt(volume) + BigInt(total) <= BigInt(Number.MAX_SAFE_INTEGER),
     'El volumen acumulado excedería la precisión admitida. Contactá a administración.', 409)
@@ -375,6 +395,7 @@ async function advance(db, user, job, body) {
   } else {
     requirePermission(user.id === job.provider_id)
     check(next[job.status] === status, 'El cambio de estado no corresponde a esta etapa.', 409)
+    if (status === 'completed') await noPending(db, job.id)
     check(body.cancel_reason === undefined, 'Solo se admite un motivo al cancelar.')
   }
   const stamp = now()
@@ -429,7 +450,7 @@ const actions = Object.freeze({ quotes: quote, accept, status: advance, messages
 
 // Las escrituras entran con una transacción serializada de la capa HTTP.
 // Se vuelven a leer estado, aprobación, cobertura y condiciones dentro de ella.
-export async function jobsApi({ db, user, method, path, body, onCreated, demoActors }) {
+export async function jobsApi({ db, user, method, path, body, onCreated, demoActors, pilot }) {
   if (path !== '/api/jobs' && !path.startsWith('/api/jobs/')) return
   const profile = user.role === 'provider' ? await profileFor(db, user.id) : null
   if (path === '/api/jobs') {
@@ -441,11 +462,17 @@ export async function jobsApi({ db, user, method, path, body, onCreated, demoAct
   if (!match) return
   const [, jobId, action] = match
   const reading = method === 'GET' && !action
-  if (!reading && !(method === 'POST' && action && Object.hasOwn(actions, action))) return
+  const addition = pilot && action === 'additions' && method === 'POST'
+  if (!reading && !addition && !(method === 'POST' && action && Object.hasOwn(actions, action))) return
   // La suspensión interrumpe incluso el acceso por enlaces de trabajos ya asignados.
   requirePermission(user.role !== 'provider' || profile?.approved)
   const job = await db.get(selectJobs + ' WHERE j.id = ?', user.id, jobId)
   requireVisible(job)
-  if (reading) return detail(db, user, job, profile, demoActors)
+  if (reading) return detail(db, user, job, profile, demoActors, pilot)
+  if (addition) {
+    const assigned = user.id === job.driver_id && body.action === 'accepted' && job.provider_id
+      ? await profileFor(db, job.provider_id) : profile
+    return changeOrder(db, user, job, body, assigned, hideContact)
+  }
   return actions[action](db, user, job, body, profile)
 }

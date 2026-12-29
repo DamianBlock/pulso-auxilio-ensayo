@@ -5,7 +5,7 @@ import {check} from './util.mjs'
 // Cada instalación mantiene su propia sesión y solo admite sus perfiles.
 const perfiles={
   cliente:{titulo:'Cliente',rol:'driver',descripcion:'Pedí auxilio o service para tu auto o moto.'},
-  conductor:{titulo:'Conductor',rol:'provider',descripcion:'Recibí pedidos y ofrecé presupuestos como prestador.'}
+  conductor:{titulo:'Conductor',rol:'provider',descripcion:'Recibí pedidos y gestioná tus clientes, turnos y presupuestos propios.'}
 }
 export function canalApp(req,trial){
   const tipo=req.headers['x-dalego-app']
@@ -52,7 +52,7 @@ export async function paginaApp(path,res,pilot=false){
   html=html.replace(/<link rel="apple-touch-icon"[^>]*>/g,'')
     .replace(/<link rel="manifest"[^>]*>/,tipo?
       '<link rel="apple-touch-icon" href="/'+tipo+'-192.png"><link rel="manifest" href="/'+tipo+'/manifest.webmanifest">':'')
-  if(pilot)html=html.replace('</head>','<link rel="stylesheet" href="/piloto.css">\n</head>')
+  if(pilot)html=html.replace('</head>','<link rel="stylesheet" href="/piloto.css">\n<link rel="stylesheet" href="/taller.css">\n<link rel="stylesheet" href="/tarjeta.css">\n</head>')
     .replace('<body>','<body class="piloto">')
   if(pilot&&!tipo)html=html.replace(/<title>[^<]+<\/title>/,'<title>DaleGo Piloto</title>')
   if(tipo)html=html.replace(/<title>[^<]+<\/title>/,'<title>'+manifiesto(tipo,pilot).name+'</title>')

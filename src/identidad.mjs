@@ -25,8 +25,18 @@ function numero(value,label){
     'Revisá el número de '+label+'.')
   return value.toUpperCase()
 }
-export async function prepararDocumentos(data,trial){
+export async function prepararDocumentos(data,trial,pilot=false){
   check(data && typeof data==='object' && !Array.isArray(data),'Completá los documentos personales y del vehículo.')
+  if(pilot){
+    const allowed=['example','vehiculo_ejemplo','licencia_hasta','seguro_hasta']
+    check(data.example===true&&Object.keys(data).every(k=>allowed.includes(k)),'Usá solo documentos ficticios del piloto.')
+    // Los clientes anteriores enviaban únicamente {example:true}.
+    const {vehiculo_ejemplo='A',licencia_hasta='2099-12-31',seguro_hasta='2099-12-31'}=data
+    check(['A','B'].includes(vehiculo_ejemplo),'Elegí un vehículo de ejemplo.')
+    check(vigente(licencia_hasta)&&licencia_hasta<='2099-12-31','Revisá el vencimiento de la licencia de ejemplo.')
+    check(vigente(seguro_hasta)&&seguro_hasta<='2099-12-31','Revisá el vencimiento del seguro de ejemplo.')
+    return JSON.stringify({example:true,vehiculo_ejemplo,licencia_hasta,seguro_hasta})
+  }
   if(trial){
     check(data.example===true&&Object.keys(data).length===1,'Usá los documentos de ejemplo.')
     return ejemploDocumental()

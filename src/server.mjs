@@ -15,10 +15,13 @@ import {createExample} from './example.mjs'
 import {trialPool,trialQuotes} from './trial.mjs'
 import {consultas,purgarConsultas} from './consultas.mjs'
 import {captacion} from './captacion.mjs'
+import {privacyRequests} from './privacidad.mjs'
+import {taller,tarjeta} from './taller.mjs'
 
 const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',webmanifest:'application/manifest+json',png:'image/png',webp:'image/webp'}
 const assets=new Set(['index.html','style.css','app.js','acceso-piloto.js','detail.js','panels.js','panels.css','auxilio.svg','mark.svg','manifest.webmanifest','sw.js','icons.js','icon-180.png','icon-192.png','icon-512.png',
-  'mostrar-clave.js','captacion.js',
+  'mostrar-clave.js','captacion.js','presupuesto.js','revision-piloto.js',
+  'taller.js','taller.css','tarjeta.js','tarjeta.css','qr.js',
   ...Object.keys(SERVICES).map(key=>key+'-mini-v1.webp'),
   ...Object.keys(SERVICES).filter(key=>!['tow','maintenance'].includes(key)).map(key=>key+'-v1.webp'),
   'motivos.js','motivos.css','mapa.js','mapa.css','ubicacion.js','traslado.js','traslado.css','identidad.js','identidad.css','comparar.css','consultas.js','consultas.css',
@@ -184,6 +187,11 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
         const user=await currentUser(tx,req,cookieName)
         if(rol&&user)check(user.role===rol,'Perfil no disponible para esta app.',403)
         if(pilot){
+          const cardPath=path.match(/^\/api\/tarjetas\/([^/]{1,80})$/)
+          if(cardPath&&method==='GET'){
+            limit('tarjetas:'+req.socket.remoteAddress,180)
+            return tarjeta({db:tx,pilot,method,token:cardPath[1]})
+          }
           if(path==='/api/pilot/consent'||path==='/api/pilot/marketing'){
             check(method==='POST','Método no permitido.',405)
             check(user,'Ingresá para continuar.',401)
@@ -197,7 +205,26 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
             const pilotVerified=!!(user&&choice&&mail&&await tx.get('SELECT 1 AS ok FROM pilot_verified WHERE user_id=?',user.id))
             return {...view,user,pilot:true,pilotMail:!!mail,pilotVerified,legal:legalState(user,choice,view.settings)}
           }
+          // Permitir a cada persona consultar sus propios pedidos de privacidad
+          // aunque tenga pendiente revisar una nueva edición de las condiciones.
+          if(path==='/api/pilot/privacy')return privacyRequests({db:tx,user,method,body,admin:false})
           if(user)requireAcceptance(choice)
+          if(path==='/api/taller'||cardPath){
+            const expected=req.headers['x-dalego-cuenta']
+            if(expected&&user)check(expected===user.id,'La sesión cambió. Volvé a abrir la aplicación.',409)
+          }
+          if(path==='/api/taller'){
+            check(user,'Ingresá para abrir Mi taller.',401)
+            check(user.role==='provider','Solo para prestadores.',403)
+            return taller({db:tx,user,pilot,method,body})
+          }
+          if(cardPath){
+            check(user,'Ingresá como cliente para consultar.',401)
+            check(user.role==='driver','Solo para clientes.',403)
+            limit('consulta-tarjeta:'+user.id,20)
+            return tarjeta({db:tx,user,pilot,method,token:cardPath[1],body})
+          }
+          if(path==='/api/admin/privacy')return privacyRequests({db:tx,user,method,body,admin:true})
         }
         if(path==='/api/admin/captacion')return captacion({db:tx,user,method,body,pilot})
         if(path==='/api/consultas'||path==='/api/admin/consultas'){
