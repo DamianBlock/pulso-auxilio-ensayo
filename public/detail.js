@@ -1,7 +1,8 @@
+import {additionsHtml} from './revision-piloto.js'
 import {quoteForm} from './panels.js'
 import {icon} from './icons.js'
+import {botonPresupuesto,conceptos as concepts,concepto} from './presupuesto.js'
 
-const concepts={travel:'Desplazamiento',labor:'Mano de obra',extra:'Otros servicios',materials:'Materiales',parts:'Repuestos',other:'Otros conceptos'}
 const next={accepted:['en_route','Iniciar viaje'],en_route:['arrived','Confirmar llegada'],arrived:['working','Comenzar trabajo'],working:['completed','Finalizar servicio']}
 const reviews=['Mala','Regular','Buena','Muy buena','Excelente']
 export const labels={open:'Buscando propuestas',accepted:'Contratado',en_route:'En camino',arrived:'En el lugar',working:'En servicio',completed:'Finalizado',cancelled:'Cancelado'}
@@ -191,8 +192,8 @@ export function detail(ctx,data){
     const ranks=compare?Object.keys(criterios).map(key=>'data-'+key+'="'+ranking[key].get(q)+'"').join(' '):''
     const breakdown=`<dl class="amounts">
       ${Object.entries(concepts).filter(([k])=>q[k]>0||['labor','travel'].includes(k)).map(([k,v])=>
-        `<div><dt>${state.pilot&&towing&&k==='labor'?'Remolque':state.pilot&&j.service==='fuel'&&k==='materials'?'Combustible':v}</dt><dd>${money(q[k])}</dd></div>`).join('')}
-      <div class="comparar-total"><dt>Total</dt><dd>${money(q.total)}</dd></div></dl>
+        `<div><dt>${state.pilot?concepto(j.service,k):v}</dt><dd>${money(q[k])}</dd></div>`).join('')}
+      <div class="comparar-total"><dt>${c&&data.additions?.some(a=>a.status==='accepted')?'Total original':'Total'}</dt><dd>${money(q.total)}</dd></div></dl>
       ${q.note?`<p class="prose">${e(q.note)}</p>`:''}`
     const choose=payments?post('accept',`<input type="hidden" name="quote_id" value="${e(q.id)}">
       <label>${simulado?'Medio de pago simulado':'Pago directo al prestador'}
@@ -215,6 +216,7 @@ export function detail(ctx,data){
         <summary aria-label="Revisar y elegir a ${e(q.provider_name)}">Revisar y elegir ${icon('chevron',19)}</summary>
         <div class="stack small">${breakdown}${choose}</div>
       </details>`:breakdown}
+      ${botonPresupuesto(state,data,q)}
       ${unavailable?'<p class="notice">Esta propuesta ya no está disponible. Podés esperar otra oferta o hacer un pedido nuevo.</p>':''}
     </article>`
   }
@@ -224,11 +226,11 @@ export function detail(ctx,data){
     <small>${admin?'No genera comisión.':'Sin cargo hasta que el prestador inicie el viaje.'}</small></div>`:
     !done&&!cancelled&&!open?`<small>${j.status!=='accepted'?'El viaje ya comenzó. ':''}Para solicitar la cancelación, usá «Informar un problema» en Incidencias. Si administración cancela el pedido, la app no cobra comisión.</small>`:''
   const etapas={accepted:'Ir al punto de origen',en_route:'Confirmar llegada al vehículo',arrived:'Iniciar remolque',working:'Confirmar entrega y finalizar'}
-  const move=provider&&next[j.status]?post('status',`<input type="hidden" name="status" value="${next[j.status][0]}">`,towing?etapas[j.status]:next[j.status][1]):''
+  const move=provider&&j.status==='working'&&data.additions?.some(x=>x.status==='pending')?'<p>Para finalizar, falta que el cliente decida sobre el adicional.</p>':provider&&next[j.status]?post('status',`<input type="hidden" name="status" value="${next[j.status][0]}">`,towing?etapas[j.status]:next[j.status][1]):''
   const reason={personal:'Exenta por canal personal',promotion:'Exenta por promoción',disabled:'Comisión suspendida'}
   const terms=!c?'':cancelled?'<div class="notice">Pedido cancelado. No se generó comisión.</div>':
     `<div class="notice">${simulado?'Pago simulado':'Pago directo'} · ${c.payment==='cash'?'Efectivo':'Transferencia'}${!driver?
-    `<p>Base ${money(c.base)} · Comisión ${money(c.commission)}</p>
+    `<p>Base ${money(data.settlement?.base??c.base)} · Comisión ${money(data.settlement?.commission??c.commission)}</p>
     <small>${e(reason[c.terms.exemption_reason]??'Tasa pactada del '+String(c.terms.commission_bps/100).replace('.',',')+' %')} · ${done?'Cargo registrado':'Se registra al finalizar'}</small>`:''}</div>`
   const chat=messages.map(m=>`<div class="bubble ${id===m.actor_id?'mine':''}"><small>${e(m.actor_name)} · ${date(m.created_at)}</small><p class="prose">${e(m.body)}</p></div>`).join('')
   const contact=c&&(!cancelled||chat)?block('Conversación',`${!cancelled&&j.counterparty_phone?`<div>${e(provider?j.driver_name:j.provider_name)} · ${e(j.counterparty_phone)}</div>`:''}
@@ -247,6 +249,7 @@ export function detail(ctx,data){
     ${block(e(vehicleLabel(state,j)),`<p class="prose">${e(j.description)}</p>${location}
     ${j.personal_provider_id?'<span class="badge">Canal propio acreditado</span>':''}
     ${move}${cancel}`,'comparar-pedido')}
+    ${additionsHtml(ctx,data)}
     ${provider&&open&&!quotes.length?quoteForm(ctx,j):''}
     ${list.length?block(c?'Presupuesto elegido':provider?'Tu presupuesto':'Propuestas recibidas · '+list.length,
       `${terms}<div data-comparar="${e(j.id)}">${sortTools}

@@ -128,6 +128,7 @@ export function cabeceraPedido(service,label){
 }
 
 const trazos={
+  taller:'M3 21V8l9-5 9 5v13M7 21V10h10v11M7 14h10M7 18h10',
   menu:'M3 6h18M3 12h18M3 18h18',
   home:'m3 11 9-8 9 8M5 10v11h5v-7h4v7h5V10',
   jobs:'M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M9 3h6v4H9zM8 12h8m-8 4h5',
@@ -143,10 +144,10 @@ function dibujo(key){
 }
 const secciones={
   cliente:[['home','Inicio'],['jobs','Pedidos'],['history','Historial'],['help','Ayuda']],
-  conductor:[['jobs','Pedidos'],['history','Historial'],['account','Ganancias'],['profile','Mi ficha','user']]
+  conductor:[['jobs','Pedidos'],['taller','Mi taller'],['history','Historial'],['account','Ganancias'],['profile','Mi ficha','user']]
 }
 const invitado=[['home','Inicio'],['login','Ingresar','user'],['register','Registro'],['help','Ayuda']]
-const navegables=['home','jobs','history','account','profile']
+const navegables=['home','jobs','history','account','profile','taller']
 const cerrado=j=>j.status==='cancelled'||j.status==='completed'
 export function seccionPiloto(tab,job){
   if(tab==='job')return job&&cerrado(job)?'history':'jobs'

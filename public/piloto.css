@@ -169,6 +169,14 @@
   gap:0;padding:5px 0;overflow:visible;background:white;white-space:normal}
 .piloto .dg-pestanas :is(a,button){display:flex;align-items:center;justify-content:center;gap:7px;padding:5px 0;
   color:var(--muted);font-weight:600;min-height:48px;font-size:.95rem;border-radius:14px}
+.piloto .pa-own-work{display:flex;align-items:center;justify-content:space-between;gap:10px;text-decoration:none;color:var(--ink);background:#f1fadf;border-color:#c6e18a}
+.pa-own-work small{display:block;margin-top:5px;line-height:1.4}
+.pa-own-work strong{font-size:1.16rem}
+.pa-own-work svg{flex:none}
+.piloto .dg-pestanas:has(a[href="#taller"]){grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:370px){
+  .piloto .dg-pestanas:has(a[href="#taller"]) a{font-size:.68rem}
+}
 .dg-pestanas span{width:45px;height:32px;display:grid;place-items:center;border-radius:24px}
 .piloto .dg-pestanas [aria-current=page]{font-weight:760;color:var(--ink)}
 .piloto .dg-pestanas [aria-current=page] span{background:var(--lime)}
@@ -250,6 +258,16 @@ body:has(#modal[open] .dg-lateral){overflow:hidden}
 .cap-rubro,.cap-next,.cap-ok,.cap-source,.cap-sub{font-size:.87rem;font-weight:650}
 .cap-rubro,.cap-sub{color:var(--muted)}
 .cap .cap-sub{font-weight:400}
+.cap-permission:not([hidden]){display:grid;gap:12px;min-width:0;margin:0;padding:12px;border:1px solid var(--line);border-radius:12px}
+.cap-permission legend{font-size:.92rem;font-weight:700}
+.dg-additions{margin-top:18px;overflow-wrap:anywhere}
+.dg-additions article{border-top:1px solid var(--line);padding-top:14px}
+.dg-additions summary{font-weight:700;padding:10px 0}
+.dg-additions .flex{flex-wrap:wrap;gap:10px}
+.dg-requests{overflow-wrap:anywhere}
+.dg-requests .card{padding:15px}
+.dg-requests small{font-size:.85rem}
+.dg-requests+.btn{margin-top:12px}
 .cap-source{text-decoration:underline;text-underline-offset:3px}
 .cap-ok{color:#136145}
 .cap-next{padding:7px 10px;border-radius:10px;background:#edf2fa}
@@ -257,7 +275,7 @@ body:has(#modal[open] .dg-lateral){overflow:hidden}
 .cap-contact{display:grid;gap:5px;margin-top:auto}
 .cap-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
 .cap-actions .btn{padding:10px 12px;font-size:.9rem}
-.cap-actions a:first-child{flex:1}
+.cap-actions :first-child{flex:1}
 .cap-actions .cap-wa{background:#116246;color:white}
 .cap-actions .cap-wa:hover{background:#0d5039}
 .cap-note{white-space:pre-wrap}

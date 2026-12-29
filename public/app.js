@@ -1,4 +1,6 @@
 import {icon,serviceBike} from './icons.js'
+import {descargarPresupuesto,descargarPresupuestoPropio} from './presupuesto.js'
+import {rightsButton,rightsHtml,cents} from './revision-piloto.js'
 import {conectarClaves,ocultarClaves} from './mostrar-clave.js'
 import {portadaPiloto,portadaGestion,inicioCliente,motivoRapido,cabeceraPedido,fotoServicio,navegacionPiloto,pedidosPiloto} from './inicio-piloto.js'
 export {portadaPiloto}
@@ -87,6 +89,8 @@ function dialog(title,body){
 async function api(path,body){
   if(sitioPublico&&(path!=='/api/state'||body!==undefined))throw Error('Abrí la aplicación de tu perfil.')
   const headers=tipoApp?{'X-DaleGo-App':tipoApp}:{}
+  if(state?.user?.id&&(path==='/api/taller'||body!==undefined&&path.startsWith('/api/tarjetas/')))
+    headers['X-DaleGo-Cuenta']=state.user.id
   const r=await fetch(path,body===undefined?{cache:'no-store',credentials:sitioPublico?'omit':'same-origin',headers}:{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)})
   const data=await r.json()
   if(!r.ok){
@@ -103,7 +107,7 @@ function go(to){
   if(route()===to) return refresh()
   location.hash=to
 }
-let pantallaPiloto
+let pantallaPiloto, tarjetaPendiente=''
 function header(tab,job){
   pantallaPiloto={tipo:tipoApp,state,tab,job,esc}
   const barra=navegacionPiloto(pantallaPiloto)
@@ -330,6 +334,12 @@ function confirmRequest(){
 async function signedIn(user){
   modal.close()
   if(state.pilot&&gestion&&user.role==='admin'&&route()==='captacion')return refresh()
+  if(state.pilot&&tipoApp==='conductor'&&user.role==='provider'&&/^taller(\/|$)/.test(route()))return refresh()
+  if(state.pilot&&tipoApp==='cliente'&&user.role==='driver'&&tarjetaPendiente){
+    const back=tarjetaPendiente
+    tarjetaPendiente=''
+    return go(back)
+  }
   if(state.pilot&&tipoApp==='cliente'&&user.role==='driver'&&servicioEnlace()){
     draft=null
     return refresh()
@@ -456,7 +466,7 @@ async function refresh(quiet=false){
       lastStatus=undefined
       modal.close()
       header(defaultTab())
-      main.innerHTML=pendientesPiloto(state,esc,money)
+      main.innerHTML=pendientesPiloto(state,esc,money)+(state.user.role==='admin'?'':rightsButton)
       document.title='Antes de continuar · DaleGo Piloto'
       return
     }
@@ -466,6 +476,36 @@ async function refresh(quiet=false){
     const servicio=state.pilot&&tipoApp==='cliente'?servicioEnlace():''
     const solicitud=target==='request'&&role()==='driver'&&(!state.pilot||!!servicio)
     const operativa=state.pilot&&!!tipoApp&&!!state.user&&!gestion
+    const verTarjeta=state.pilot&&tipoApp==='cliente'&&target==='tarjeta'
+    if(verTarjeta){
+      const ruta=route(), contexto=ctx('tarjeta',[])
+      const {tarjetaPublica,conectarConsultaTarjeta}=await import('./tarjeta.js')
+      const vista=await tarjetaPublica(ruta.slice(8),contexto)
+      if(version!==rev||ruta!==route())return
+      tarjetaPendiente=invitado&&/^tarjeta\/[0-9a-f-]{36}$/.test(ruta)?ruta:''
+      ubicacion?.destroy();ubicacion=null
+      header('tarjeta')
+      main.innerHTML='<div id="dg-card"></div>'
+      const root=main.querySelector('#dg-card')
+      root.innerHTML=vista
+      conectarConsultaTarjeta(root,contexto)
+      document.title='Tarjeta del prestador · DaleGo Piloto'
+      return
+    }
+    if(!invitado||!['login','registro'].includes(target))tarjetaPendiente=''
+    if(operativa&&state.user.role==='provider'&&target==='taller'){
+      const ruta=route(), owner=state.user.id
+      const [{conectarTaller},agenda]=await Promise.all([import('./taller.js'),api('/api/taller')])
+      if(version!==rev||ruta!==route()||owner!==state.user?.id)return
+      ubicacion?.destroy();ubicacion=null
+      header('taller')
+      main.innerHTML='<div id="dg-taller"></div>'
+      const root=main.querySelector('#dg-taller')
+      conectarTaller(root,agenda,{...ctx('taller',[]),ruta,
+        pdf:(work,client)=>descargarPresupuestoPropio(work,client,state,api,root)})
+      document.title='Mi taller · DaleGo Conductor'
+      return
+    }
     const listaPiloto=operativa&&(target==='history'||target==='jobs'&&role()==='driver')
     const tab=invitado?defaultTab():listaPiloto||Object.hasOwn(tabs[role()],target)||target==='job'&&state.user||solicitud?target:defaultTab()
     const jobView=tab==='job'&&/^[a-z0-9-]+$/i.test(key||'')
@@ -498,6 +538,7 @@ async function refresh(quiet=false){
     main.innerHTML=state.pilot&&(!gestion||invitado)?html+barra:barra+html
     if(agenda)agenda[0].conectarCaptacion(main.querySelector('#dg-leads'),agenda[1].items,{api,esc,toast})
     if(instalar)conectarInstalacion(main)
+    if(invitado&&tipoApp&&target==='login'&&!quiet&&!modal.open)login('login')
     if(invitado&&tipoApp&&target==='registro'&&!quiet&&!modal.open){
       window.history?.replaceState(null,'',location.pathname)
       login('register')
@@ -525,6 +566,15 @@ async function refresh(quiet=false){
 }
 function editing(){
   return modal.open||inFlight||main.querySelector('form:focus-within,form[data-dirty],details[open],[aria-busy="true"]')||document.hidden
+}
+function rightsPath(){
+  return state.user?.role==='admin'?'/api/admin/privacy':'/api/pilot/privacy'
+}
+async function showRights(){
+  if(!state?.pilot||!state.user)return
+  const owner=state.user.id
+  const {items}=await api(rightsPath())
+  if(owner===state.user?.id)dialog('Solicitudes de privacidad',rightsHtml({state,esc,date},items))
 }
 async function guard(action){
   if(inFlight) return
@@ -637,6 +687,8 @@ if(typeof document!=='undefined'){
         }
         case 'refresh':return refresh()
         case 'demo':return renderDemo()
+        case 'descargar-presupuesto':return descargarPresupuesto(el,state,api)
+        case 'solicitudes-datos':return showRights()
         case 'ordenar-propuestas':return ordenarPropuestas(el)
         case 'docs-provider':{
           if(!state.trial)return
@@ -651,10 +703,11 @@ if(typeof document!=='undefined'){
           <p>${names[role()]} · ${esc(state.user.phone)}</p>
           ${state.pilot&&role()==='admin'&&!state.pilotMail?'<button class="btn" data-act="invitar">Invitar al piloto</button>':''}
           ${state.pilot&&state.legal?'<button class="btn secondary" data-act="privacidad">Términos y privacidad</button>':''}
+          ${state.pilot&&state.user?rightsButton:''}
           ${state.pilot&&state.pilotMail?(state.pilotVerified?'<p class="dg-codigo">Correo de recuperación verificado</p>':'<button class="btn" data-act="vincular">Vincular correo de recuperación</button>'):''}
           ${state.pilot?'<button class="btn secondary" data-act="resguardo">Generar código de respaldo</button>':''}
           <button class="btn secondary" data-act="logout">Cerrar sesión</button></div>`)
-        case 'privacidad':if(state.pilot&&state.user&&!state.legal.pending)return dialog('Términos y privacidad',preferenciasPiloto(state,esc))
+        case 'privacidad':if(state.pilot&&state.user&&!state.legal.pending)return dialog('Términos y privacidad',preferenciasPiloto(state,esc)+rightsButton)
           return
         case 'invitar':if(state.pilot&&state.user?.role==='admin')return login('invitar')
           return
@@ -738,6 +791,7 @@ if(typeof document!=='undefined'){
   })
   document.addEventListener('submit',event=>{
     const f=event.target
+    if(f.closest?.('#dg-taller,#dg-card'))return
     if(f.hasAttribute('data-pa-form')||f.hasAttribute('data-consulta-form')) return
     event.preventDefault()
     const b=Object.fromEntries(new FormData(f))
@@ -746,6 +800,34 @@ if(typeof document!=='undefined'){
       return go('history/fechas/'+b.desde+'/'+b.hasta)
     }
     guard(async()=>{
+      if(state.pilot&&state.user&&(f.id==='dg-rights'||f.dataset?.reply)){
+        const payload=f.dataset.reply?{request_id:f.dataset.reply,reply:b.reply}:{request_type:b.request_type}
+        if(f.dataset.reply&&!confirm('La respuesta quedará registrada y será visible en esta cuenta. ¿Confirmás?'))return
+        await api(rightsPath(),payload)
+        await showRights()
+        toast(f.dataset.reply?'Respuesta registrada.':'Consultá la referencia y el estado en Mis solicitudes.')
+        return
+      }
+      if(state.pilot&&state.user&&(f.id==='dg-extra'||f.dataset?.decide)){
+        const jobId=f.dataset.jobId
+        if(route()!=='job/'+jobId)throw Error('Volvé a abrir el pedido.')
+        let body
+        if(f.id==='dg-extra'){
+          const labor=cents(b.labor),materials=cents(b.materials)
+          if(BigInt(labor)+BigInt(materials)<1n)throw Error('Ingresá un importe mayor que cero.')
+          f.dataset.requestId||=crypto.randomUUID()
+          body={action:'propose',request_id:f.dataset.requestId,description:b.description,labor,materials}
+        }else{
+          const action=event.submitter?.value
+          if(!['accepted','rejected'].includes(action))return
+          if(!confirm(action==='accepted'?'¿Aceptás sumar este importe al total de prueba?':'¿Rechazás este adicional?'))return
+          body={action,addition_id:f.dataset.decide}
+        }
+        await api('/api/jobs/'+jobId+'/additions',body)
+        await refresh()
+        toast(f.id==='dg-extra'?'Adicional enviado al cliente.':'Decisión registrada.')
+        return
+      }
       if(state.pilot&&state.user&&(f.id==='pilot-consent'||f.id==='pilot-marketing')){
         const {version,user,settings}=f.dataset
         const aceptar=f.id==='pilot-consent'

@@ -1,24 +1,38 @@
 const zones={'Lomas de Tafí':'Lomas de Tafí','Tafí Viejo':'Tafí Viejo',Centro:'Centro · San Miguel','Yerba Buena':'Yerba Buena'}
 const categories={gomeria:'Gomería',bateria:'Baterías',mecanica:'Mecánica',electricidad:'Electricidad',motos:'Motos',auxilio:'Auxilio'}
 const stages={nuevo:'Nuevo',contactado:'Contactado',interesado:'Interesado',entrevistado:'Entrevistado',registrado:'Registrado',verificado:'Verificado',descartado:'Descartado',no_contactar:'No contactar'}
+const channels={ninguno:'Sin permiso',whatsapp:'WhatsApp',llamada:'Llamada',ambos:'WhatsApp y llamada'}
+const origins={visita:'Visita al negocio',facebook:'Mensaje de Facebook',consulta:'Consulta entrante',formulario:'Formulario',retiro:'Permiso retirado'}
 const closed=stage=>stage==='no_contactar'||stage==='descartado'
+export const canContact=(item,channel)=>!closed(item.stage)&&['whatsapp','llamada'].includes(channel)
+  &&[channel,'ambos'].includes(item.permission)&&/^\d{10}$/.test(item.phone)
 const clean=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Argentina/Tucuman'}).format(new Date())
 const due=item=>item.followup&&item.followup<=today()
 const options=(labels,current)=>Object.entries(labels).map(([key,label])=>`<option value="${key}" ${current===key?'selected':''}>${label}</option>`).join('')
 const path='/api/admin/captacion'
 
+// Un permiso retirado desde otro dispositivo invalida la ficha ya abierta.
+export async function currentChannel(item,channel,api){
+  if(!canContact(item,channel))return ''
+  const {items}=await api(path)
+  const actual=items.find(x=>x.id===item.id)
+  if(!actual||!canContact(actual,channel)||actual.revision!==item.revision||actual.phone!==item.phone)return ''
+  return channel==='whatsapp'?chatLink(actual):'tel:+54'+actual.phone
+}
 export function chatLink(item){
-  if(closed(item.stage)||!/^\d{10}$/.test(item.phone))return ''
+  if(!canContact(item,'whatsapp'))return ''
   const zona=item.zone==='Centro'?'el centro de San Miguel de Tucumán':item.zone
-  const text=`¡Hola! ¿Hablo con ${item.name}? Soy Franco, de DaleGo. Estamos preparando un piloto de asistencia vehicular en Tucumán. ¿Hacen servicios a domicilio en ${zona}? Si les interesa, ¿les puedo contar cómo funcionaría? Si prefieren que no los contacte más, avísenme.`
+  const text=`¡Hola! Soy Franco, de DaleGo. Gracias por permitirnos escribirles a ${item.name} sobre la prueba de asistencia vehicular en Tucumán. ¿Qué servicios a domicilio ofrecen en ${zona} y en qué horarios? Si prefieren no recibir más mensajes, avísenme.`
   return 'https://wa.me/549'+item.phone+'?text='+encodeURIComponent(text)
 }
-export function filtrar(items,{q='',zone='',category='',stage='',channel='',pending=false}){
+export function filtrar(items,{q='',zone='',category='',stage='',channel='',permission='',origin='',pending=false}){
   const term=clean(q)
   const digits=/^[+0-9 ()-]+$/.test(term)?term.replace(/\D/g,'').slice(-10):''
   return items.filter(x=>(!zone||x.zone===zone)&&(!category||x.category===category)&&(!stage||x.stage===stage)
     &&(!channel||String(x.wa)===channel)&&(!pending||due(x))
+    &&(!permission||(permission==='ninguno'?x.permission==='ninguno':canContact(x,permission)))
+    &&(!origin||x.permission_origin===origin)
     &&(!term||(digits&&x.phone.includes(digits))||clean([x.name,x.address,x.zone,categories[x.category],x.notes].join(' ')).includes(term)))
 }
 export function conectarCaptacion(root,items,{api,esc,toast}){
@@ -45,12 +59,14 @@ export function conectarCaptacion(root,items,{api,esc,toast}){
       <label>Zona<select name="zone"><option value="">Todas las zonas</option>${options(zones)}</select></label>
       <label>Rubro<select name="category"><option value="">Todos los rubros</option>${options(categories)}</select></label>
       <label>Etapa<select name="stage"><option value="">Todas las etapas</option>${options(stages)}</select></label>
-      <label>Canal<select name="channel"><option value="">Todos los canales</option><option value="1">WhatsApp publicado</option><option value="0">Sin confirmar</option></select></label>
+      <label>Publicación<select name="channel"><option value="">Todas las fuentes</option><option value="1">WhatsApp publicado</option><option value="0">Sin confirmar</option></select></label>
+      <label>Permiso<select name="permission"><option value="">Cualquier permiso</option><option value="whatsapp">WhatsApp habilitado</option><option value="llamada">Llamada habilitada</option><option value="ninguno">Sin permiso</option></select></label>
+      <label>Origen del permiso<select name="origin"><option value="">Todos los orígenes</option>${options(origins)}</select></label>
       <label class="cap-check"><input type="checkbox" name="pending">Seguimientos de hoy y vencidos</label>
       <button type="button" class="link" data-cap-clear>Limpiar filtros</button>
     </form>
     <div class="flex"><strong aria-live="polite" data-cap-count></strong><button class="link" data-cap-refresh>Actualizar</button></div>
-    <p class="cap-sub">WhatsApp abre un borrador individual. Comprobá el número y el permiso para escribirle antes de enviar. Un teléfono publicado no implica consentimiento. Marcá el contacto después de escribir.</p>
+    <p class="cap-sub">Un teléfono publicado no implica autorización. En Seguimiento registrá el canal que el comercio aceptó para el piloto. WhatsApp solo abre un borrador. Revisá la ficha y el permiso antes de enviarlo.</p>
     <div class="cap-grid" data-cap-list></div>
     <button class="btn secondary" data-cap-more>Ver más comercios</button>
   </section>`
@@ -68,15 +84,23 @@ export function conectarCaptacion(root,items,{api,esc,toast}){
       <div class="cap-contact">
         <div class="flex"><strong>${esc(phone)}</strong>${source}</div>
         <span class="${x.wa?'cap-ok':'cap-sub'}">${x.wa?'WhatsApp publicado':'WhatsApp sin confirmar'}</span>
-        ${wa?`<div class="cap-actions"><a class="btn ${x.wa?'cap-wa':'secondary'}" href="${esc(wa)}" target="_blank" rel="noopener noreferrer">${x.wa?'Abrir WhatsApp ↗':'Probar WhatsApp ↗'}</a><a class="btn secondary" href="${esc('tel:+54'+x.phone)}">Llamar</a></div>`:'<p>Contacto desactivado</p>'}
+        <span class="cap-sub">${esc(channels[x.permission]||channels.ninguno)}${x.permission_origin?' · '+esc(origins[x.permission_origin])+' · '+esc(x.permission_date):''}</span>
+        ${wa||canContact(x,'llamada')?`<div class="cap-actions">${wa?'<button type="button" class="btn cap-wa" data-contact="whatsapp">Abrir WhatsApp ↗</button>':''}${canContact(x,'llamada')?'<button type="button" class="btn secondary" data-contact="llamada">Llamar</button>':''}</div>`:'<p>Contacto desactivado</p>'}
       </div>
       ${follow}
       ${x.notes?`<p class="cap-note">${esc(x.notes)}</p>`:''}
       <details>
-        <summary>Seguimiento y notas</summary>
+        <summary>Seguimiento, permisos y notas</summary>
         <form class="cap-edit">
           <label>Etapa<select name="stage" ${blocked?'disabled':''}>${options(stages,x.stage)}</select></label>
           <label>Volver a contactar<input type="date" name="followup" value="${esc(x.followup)}" min="2000-01-01" max="2099-12-31" ${closed(x.stage)?'disabled':''}></label>
+          ${blocked?'':`<label>Permiso para la convocatoria<select name="permission"><option value="">Mantener el actual</option><option value="whatsapp">Solo WhatsApp</option><option value="llamada">Solo llamada</option><option value="ambos">Ambos canales</option><option value="ninguno">Retirar permiso</option></select></label>
+          <fieldset class="cap-permission" disabled hidden>
+            <legend>Constancia del permiso</legend>
+            <label>Cómo lo autorizó<select name="origin" required><option value="">Elegí una opción</option>${options(Object.fromEntries(Object.entries(origins).filter(([key])=>key!=='retiro')))}</select></label>
+            <label>Cuándo lo autorizó<input name="date" type="date" required min="2000-01-01" max="${today()}"></label>
+            <label class="cap-check"><input type="checkbox" name="confirmed" required>El comercio autorizó el contacto por los canales elegidos sobre el piloto de prestadores.</label>
+          </fieldset>`}
           <label>Notas comerciales<textarea name="notes" rows="3" maxlength="1200" placeholder="Cobertura, horarios, próximo paso…">${esc(x.notes)}</textarea></label>
           <p class="cap-sub">No incluyas DNI ni datos privados. Último cambio · ${esc(new Date(x.updated_at).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Argentina/Tucuman'}))}</p>
           <button class="btn dark">Guardar seguimiento</button>
@@ -107,8 +131,29 @@ export function conectarCaptacion(root,items,{api,esc,toast}){
   }
   more.onclick=()=>{limit+=12;show()}
   form.oninput=()=>show(true)
+  list.onclick=async event=>{
+    const button=event.target.closest('button[data-contact]')
+    if(!button||button.disabled)return
+    const card=button.closest('article')
+    const item=items.find(x=>x.id===card.dataset.id)
+    if(!item)return
+    if(card.querySelector('form[data-dirty]'))return toast('Guardá los cambios antes de abrir el contacto.')
+    button.disabled=true
+    try{
+      const link=await currentChannel(item,button.dataset.contact,api)
+      if(!link)return toast('Cambió la ficha o el permiso. Actualizá la agenda.')
+      if(button.isConnected)window.location.assign(link)
+    }catch(e){toast(e.message)}finally{button.disabled=false}
+  }
   list.onchange=event=>{
-    if(event.target.name==='stage')event.target.form.elements.followup.disabled=closed(event.target.value)
+    const f=event.target.form
+    if(!f)return
+    if(event.target.name==='stage')f.elements.followup.disabled=closed(event.target.value)
+    const field=f.querySelector('.cap-permission')
+    if(!field)return
+    const lock=closed(f.elements.stage.value)
+    f.elements.permission.disabled=lock
+    field.disabled=field.hidden=lock||['','ninguno'].includes(f.elements.permission.value)
   }
   root.onsubmit=async event=>{
     event.preventDefault()
@@ -124,7 +169,9 @@ export function conectarCaptacion(root,items,{api,esc,toast}){
       const x=items.find(i=>i.id===target.closest('article').dataset.id)
       const stage=target.elements.stage.value
       if(stage==='no_contactar'&&x.stage!==stage&&!confirm('Se bloquearán futuros contactos con este número y se quitará el recordatorio. No se podrá reactivar desde el panel. ¿Confirmás?'))return
-      body={id:x.id,revision:x.revision,stage,notes:body.notes,followup:body.followup||''}
+      const channel=body.permission
+      const contact=!channel?undefined:channel==='ninguno'?{channel}:{channel,origin:body.origin,date:body.date,confirmed:body.confirmed==='on'}
+      body={id:x.id,revision:x.revision,stage,notes:body.notes,followup:body.followup||'',contact}
     }
     button.disabled=true
     try{

@@ -1,0 +1,30 @@
+.dg-card-public{max-width:600px;margin:0 auto}
+.dg-card-public .back{align-self:center}
+.dg-card-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:22px;align-items:start}
+.dg-card-grid [hidden],.dg-card-grid [role=alert]:empty,.dg-card-public [role=alert]:empty{display:none}
+.dg-card-grid [role=alert],.dg-card-public [role=alert],.dg-card-withdraw{color:#922823}
+.dg-card-ok{background:#eefad9;color:var(--green);font-weight:650;border-radius:12px;padding:12px}
+.dg-business{border-radius:20px;background:white;box-shadow:0 6px 15px #10233c0a;border:1px solid var(--line);overflow:hidden}
+.dg-business-top{background:linear-gradient(125deg,#10233c 40%,#244660);padding:24px;color:white;display:grid;gap:16px}
+.dg-business-top>div{display:flex;gap:8px;align-items:center;font-size:.88rem;font-weight:650}
+.dg-business-top :is(h1,h3){font-size:clamp(1.5rem,4vw,2.05rem);color:white;line-height:1.13;letter-spacing:-.04em}
+.dg-business-top span{font-weight:600;color:var(--lime);font-size:.95rem}
+.dg-business-top span svg{vertical-align:text-bottom;fill:var(--lime)}
+.dg-business-info{padding:22px;display:grid;gap:18px}
+.dg-business-info p{white-space:pre-line}
+.dg-business-info dl{display:grid;gap:12px}
+.dg-business-info dt{font-weight:700;display:flex;align-items:center;gap:7px}
+.dg-business-info dt svg{color:var(--green)}
+.dg-business-info dd{margin:2px 0 0 25px;color:var(--text)}
+.dg-business-info ul{padding:0;display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.dg-business-info li{background:#eff4f7;color:#1e3a56;border-radius:10px;display:block;font-size:.88rem;font-weight:600;line-height:1.4;padding:6px 10px;overflow-wrap:anywhere}
+.dg-card-code{align-self:center;width:min(245px,100%);border:1px solid var(--line);border-radius:12px;padding:2px}
+.dg-card-code svg{width:100%;height:auto;display:block}
+.dg-card-actions{display:flex;gap:8px;flex-wrap:wrap}
+.dg-card-actions .btn{flex:1 1 auto}
+.dg-card-withdraw{align-self:center;padding:6px 0}
+@media(max-width:760px){
+  .dg-card-grid{grid-template-columns:minmax(0,1fr);gap:18px}
+  .dg-business-top,.dg-business-info{padding:18px}
+  .dg-card-grid:has(.dg-card-qr)>.stack:not(form){order:-1}
+}

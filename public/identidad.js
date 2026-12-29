@@ -17,13 +17,19 @@ export function documentosDemo(){
 }
 
 const fecha=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)?value.split('-').reverse().join('/'):'Pendiente'
-export function estadoDocumentos(p){
+const hoy=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Argentina/Tucuman'}).format(new Date())
+export function estadoDocumentos(p,pilot=false){
   const d=p?.documentation
   if(!d?.submitted)return '<p class="id-pending">Falta presentar los documentos personales y del vehículo.</p>'
+  const first=[d.licencia_hasta,d.seguro_hasta].sort()[0]
+  const aviso=!pilot?'':!d.valid
+    ? '<small>Sin pedidos nuevos. Si hay un trabajo en curso, informá el problema a administración. Al finalizar o cancelar, renová la ficha de prueba.</small>'
+    : first===hoy()?'<small>Una vigencia termina hoy en Tucumán. Desde mañana se pausarán los pedidos nuevos.</small>':''
   return `<div class="id-status ${d.valid?'':'id-pending'}">
     <strong>${d.valid?(d.example?'Documentos de ejemplo':p.approved?'Documentos revisados':'Documentos para revisar'):'Documentación vencida'}</strong>
+    ${pilot&&d.example?'<small>Vehículo de ejemplo '+(d.vehiculo_ejemplo==='B'?'B':'A')+'</small>':''}
     <small>DNI, patente y cédula declarados</small>
-    <small>Licencia hasta ${fecha(d.licencia_hasta)} · Seguro hasta ${fecha(d.seguro_hasta)}</small></div>`
+    <small>Licencia hasta ${fecha(d.licencia_hasta)} · Seguro hasta ${fecha(d.seguro_hasta)}</small>${aviso}</div>`
 }
 
 const ejemplo=[
@@ -35,6 +41,19 @@ const ejemplo=[
 function adjuntosDemo(){
   return `<p>Seleccioná los cuatro documentos ficticios para practicar el envío.</p>
     ${ejemplo.map(([name,label])=>`<label class="pa-check"><input type="checkbox" required name="example_${name}" value="1">${label}</label>`).join('')}`
+}
+function adjuntosPiloto(d){
+  const today=hoy()
+  const date=(key,label)=>{
+    const value=d?.[key]
+    const selected=/^20\d{2}-\d{2}-\d{2}$/.test(value)&&value>=today?value:'2099-12-31'
+    return `<label class="pa-field">${label}<input type="date" name="example_${key}" required min="${today}" max="2099-12-31" value="${selected}"></label>`
+  }
+  return `<label class="pa-field">Vehículo de prueba para llegar al lugar
+    <select name="example_vehicle"><option value="A">Vehículo A</option><option value="B" ${d?.vehiculo_ejemplo==='B'?'selected':''}>Vehículo B</option></select></label>
+    <small>Para simular un cambio de vehículo del mismo tipo, elegí el otro ejemplo. No cargues identificaciones reales.</small>
+    <div class="pa-grid">${date('licencia_hasta','Licencia de prueba válida hasta')}${date('seguro_hasta','Seguro de prueba válido hasta')}</div>
+    ${ejemplo.map(([key,label])=>`<label class="pa-check"><input type="checkbox" required name="example_${key}" value="1">${label.split(' · Vence')[0]}</label>`).join('')}`
 }
 const text=(name,label,attrs='')=>`<label class="pa-field">${label}<input name="doc_${name}" autocomplete="off" required ${attrs||'maxlength="32" minlength="3"'}></label>`
 function camposPersonales(){
@@ -56,11 +75,11 @@ function camposPersonales(){
 export function solicitudDocumentos(p,trial,pilot=false){
   const renovar=p?.documentation?.valid
   return `<section class="id-section"><h2>Documentación del prestador</h2>
-    ${estadoDocumentos(p)}
+    ${estadoDocumentos(p,pilot)}
     ${pilot?'<small>En el piloto solo se usan documentos ficticios.</small>':trial?'<small>Demo sin archivos ni datos personales. Usá los documentos de ejemplo.</small>':''}
     ${renovar?`<label class="pa-check"><input type="checkbox" name="renovar_documentos" value="1"> ${trial||pilot?'Practicar la presentación de documentos':'Actualizar mis documentos'}</label>`:''}
     <fieldset class="id-fields" data-doc-fields ${renovar?'hidden disabled':''}>
-      ${trial||pilot?adjuntosDemo():camposPersonales()}
+      ${pilot?adjuntosPiloto(p?.documentation):trial?adjuntosDemo():camposPersonales()}
       <small>Al guardar la documentación, la ficha queda pendiente de revisión. Necesitás una nueva aprobación para recibir pedidos.</small>
     </fieldset>
   </section>`
@@ -75,16 +94,25 @@ export function activarDocumentos(form,on){
   if(!on){
     for(const field of area.querySelectorAll('input')){
       if(field.type==='checkbox')field.checked=false
+      else if(field.type==='date'&&field.name.startsWith('example_'))field.value=field.defaultValue
       else field.value=''
     }
+    const vehicle=area.querySelector('[name="example_vehicle"]')
+    if(vehicle)vehicle.value=vehicle.querySelector('option[selected]')?.value||'A'
     area.querySelector('.id-preview')?.replaceChildren()
   }
 }
-export function leerDocumentos(data,trial){
-  if(trial){
+export function leerDocumentos(data,trial,pilot=false){
+  if(trial||pilot){
     if(!data.has('renovar_documentos')&&!ejemplo.some(([key])=>data.has('example_'+key)))return {}
     if(ejemplo.some(([key])=>!data.has('example_'+key)))throw Error('Elegí los cuatro documentos de ejemplo.')
-    return {documents:{example:true}}
+    const documents={example:true}
+    if(pilot&&data.has('example_vehicle')){
+      documents.vehiculo_ejemplo=data.get('example_vehicle')
+      documents.licencia_hasta=data.get('example_licencia_hasta')
+      documents.seguro_hasta=data.get('example_seguro_hasta')
+    }
+    return {documents}
   }
   if(!data.has('doc_dni'))return {}
   const fields=['dni','licencia','licencia_hasta','cedula','patente','seguro','seguro_hasta']
