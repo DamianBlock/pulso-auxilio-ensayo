@@ -1,5 +1,27 @@
 # API de DaleGo · piloto 1.0
 
+## Mi taller y tarjeta en el piloto · esquema 010
+
+- `GET /api/taller` devuelve solo clientes, últimas versiones de trabajos, gastos, recordatorios, consultas y tarjeta de la cuenta prestadora. `POST /api/taller` recibe `action` (client, work, expense, reminder, card o inquiry), `request_id` UUID y campos específicos. Para editar, incluir id y revision, salvo tarjeta con revision inicial 0. El dueño se deduce de la sesión. La PWA compara además X-DaleGo-Cuenta para detectar cambios de cuenta entre pestañas.
+- Los importes son centavos enteros. El trabajo recibe labor_cents, materials_cents, travel_cents y other_cents, cada uno entre cero y 1.000.000.000. Los totales y la comisión cero se calculan en servidor. Fechas AAAA-MM-DD y hora local HH:mm. Estados quote, scheduled, completed y cancelled. Las versiones previas y los gastos quedan inmutables.
+- `GET /api/tarjetas/:token` devuelve solo la ficha comercial voluntaria, los servicios y las valoraciones agregadas. Un token inválido, un retiro o una inhabilitación devuelve 404. El POST exige perfil cliente, aceptaciones, request_id, alias y detail. Hasta tres consultas por día móvil y una pendiente por prestador. El taller puede archivar o convertir, sin asignación ni cobro.
+- Las pruebas ejecutables en [taller.test.mjs](test/taller.test.mjs) incluyen los cuerpos completos, roles, errores y reintentos. La exportación en el navegador revalida sesión y revisión.
+
+## Funciones del esquema 009
+
+La [preparación del esquema](MIGRACION-009.md) y las pruebas son independientes del despliegue. Las rutas del piloto conservan el origen, la sesión y los permisos por perfil. La bandeja de privacidad propia es la excepción al bloqueo por nueva aceptación pendiente. No habilita operaciones.
+
+| Recurso | Lectura y escritura |
+| --- | --- |
+| `/api/pilot/privacy` | Clientes y prestadores autenticados. GET devuelve exclusivamente sus solicitudes y respuestas. POST admite solo `request_type` con `acceso`, `rectificacion`, `oposicion`, `supresion` o `baja`. Se devuelve el identificador de la solicitud pendiente del mismo tipo o se crea una. |
+| `/api/admin/privacy` | Solo administración con aceptación vigente. GET devuelve la bandeja de solicitudes. POST utiliza `request_id` y `reply` de 5 a 600 caracteres. Se rechaza una segunda respuesta. El estado indica respuesta registrada, sin dar por ejecutada la baja. |
+| `/api/admin/captacion` | En la edición con revisión, omitir `contact` mantiene el permiso. Para registrarlo enviar `channel` igual a `whatsapp`, `llamada` o `ambos`, `origin` igual a `visita`, `facebook`, `consulta` o `formulario`, `date` en formato AAAA-MM-DD y `confirmed` verdadero dentro de `contact`. Para retirarlo enviar únicamente `channel` igual a `ninguno` en ese objeto. La etapa `no_contactar` retira el permiso y mantiene el bloqueo. |
+| `/api/jobs/:id/additions` | Solo POST en el piloto, tras llegar o iniciar el trabajo. El prestador asignado usa `action` igual a `propose`, `request_id` UUID, `description`, `labor` y `materials` en centavos enteros. El cliente titular usa `action` igual a `accepted` o `rejected` y `addition_id`. La sesión ajena, la edición de importes por el cliente y las decisiones contradictorias se rechazan. |
+
+En un pedido contratado y sin cancelar, el detalle autorizado devuelve `additions` y `settlement` sin reemplazar `contract`. Un adicional pendiente bloquea el cierre. Ante una desconexión, volver a leer el detalle. Reintentar con la misma referencia evita duplicarlo. Si el trabajo ya se cerró, consultar el resultado en el historial. La descarga PDF se genera en el navegador después de revalidar el detalle.
+
+Al aprobar una ficha nueva del piloto, la administración confirma el cotejo de prueba con `documents_reviewed` verdadero y el `review_id` recibido en la documentación vigente de esa presentación. La ficha de prueba acepta vehículos de ejemplo A o B y vencimientos ficticios de licencia y seguro. Una modificación que requiere nueva revisión invalida ofertas anteriores.
+
 ## DaleGo Piloto privado · acuerdos
 
 En el piloto, `GET /api/state` entrega `legal` con los documentos, las declaraciones, la versión, la fecha de las tarifas (`settings_at`), `pending`, `accepted_at` y la preferencia de promociones. Una sesión con `pending: true` no puede operar. La aceptación se exige por cuenta y edición, también al restaurar cookies anteriores.
@@ -10,6 +32,12 @@ En el piloto, `GET /api/state` entrega `legal` con los documentos, las declaraci
 - Ambos POST requieren el origen, canal y sesión correctos. El servidor toma el titular de la sesión. El identificador esperado solo evita aplicar la elección a otra persona si se cambia de sesión en otra pestaña. No se admite ningún identificador de terceros.
 
 Esta referencia describe el servidor de `src/server.mjs`. El cliente web usa el mismo origen. Para ensayar en memoria, ejecutá `npm run demo` si querés empezar sin pedidos o `npm run ejemplo` para comparar dos propuestas por cada pedido ficticio de auto o moto. Abrí `http://127.0.0.1:4310`. Cada perfil necesita su propia sesión para probar intercambios simultáneos. Dos pestañas del mismo perfil de navegador comparten cookies.
+
+## Cambios de la versión con grúa y documentación
+
+- En altas de clientes se requiere `dni` como texto de 7 u 8 dígitos. Si `GET /api/state` indica `needs_dni`, el cliente anterior lo incorpora a su próximo pedido.
+- Al dar de alta la ficha de prestador o cambiar de medio de traslado, `documents` requiere `dni`, `licencia`, `licencia_hasta`, `patente`, `cedula`, `seguro` y `seguro_hasta`. Las fechas usan AAAA-MM-DD. La aprobación manual requiere `documents_reviewed` verdadero. El ensayo web admite únicamente `documents` con el único campo `example` verdadero.
+- Los pedidos nuevos de grúa requieren `destination_address`, `destination_lat`, `destination_lon` y admiten `route_m` en metros enteros. Se aceptan destinos desde 20 m hasta 500 km en línea recta. Los candidatos ven `tow_km` y `tow_estimated`, sin destino exacto. En ofertas, `distance_km` mide el acercamiento, `rating` y `review_count` reflejan reseñas y `demo_rating` distingue valoraciones de ejemplo.
 
 ## Contrato HTTP
 
@@ -33,7 +61,7 @@ En ese ensayo, el conductor puede enviar `simulate: true` con un pedido nuevo. S
 | `POST /api/register` | `name` de 2 a 80 caracteres, `phone`, `password` de 10 a 128, `role` igual a `driver` o `provider` y, cuando corresponda, `terms_at` | `{user}` y cookie nueva |
 | `POST /api/login` | `phone`, `password` | `{user}` y cookie nueva |
 | `POST /api/logout` | Objeto vacío | `{"user":null}` y vencimiento de la cookie |
-| `POST /api/demo` | Solo en la demo local o en el ensayo web aislado. `as` admite `driver`, `provider`, `second` o `admin` | `{user}` y cookie nueva |
+| `POST /api/demo` | Solo en la demo local o en el ensayo web aislado. `as` admite `driver`, `provider`, `second`, `crane` o `admin` | `{user}` y cookie nueva |
 
 `user` contiene `id`, `name`, `phone` y `role`, o vale `null` sin sesión. Los celulares argentinos, como `0381 15 555-1201`, se normalizan a `+5493815551201`. La normalización no acredita la titularidad. El servidor rechaza la creación pública de administradores.
 

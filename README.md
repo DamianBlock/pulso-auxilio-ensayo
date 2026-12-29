@@ -1,8 +1,26 @@
 # DaleGo
 
+**Antes de contactar prestadores o coordinar auxilios reales**, revisá los [pendientes legales, fiscales, de seguros y de desarrollo](README-LEGALES.md). La guía incluye las decisiones para la apertura y cómo dejar constancia de cada revisión.
+
+Consultá la [guía para hablar con gomerías y convocar por Facebook](GUIA-GOMERIAS.md), la [preparación de la migración 009](MIGRACION-009.md) y el [ensayo de recuperación](ENSAYO-RECUPERACION.md). El piloto sigue siendo de práctica.
+
 Piloto de asistencia para autos y motos en Tucumán. El prestador elige qué servicios ofrece, qué vehículos atiende y cómo llega. Puede ir en moto a hacerle un service a un auto. Cada presupuesto muestra el medio de llegada, el precio y la demora.
 
+## Mi taller en DaleGo Conductor
+
+Abrí [Mi taller](https://dalego-piloto-tucuman.onrender.com/conductor/#taller) con una cuenta de prestador. Los datos de ejemplo persisten en tu cuenta. Usá nombres inventados y dejá el teléfono en blanco. No hagas despachos ni cobros reales.
+
+1. Tocá **+ Cliente**, elegí el origen y guardá un alias y un vehículo de prueba. No necesita una cuenta de Cliente.
+2. Desde la ficha usá **Presupuestar**, separá mano de obra, materiales, traslado y otros, y descargá el PDF. Agendá el trabajo y finalizalo. El historial guarda el detalle sin alterar los pedidos del mercado.
+3. En **Caja**, anotá un gasto de combustible. Con un trabajo finalizado por $25.000 y un gasto de $3.000 el día elegido, si no hay otros movimientos, el saldo es $22.000 y la comisión de DaleGo es $0. Es un registro simulado, sin comprobación de cobro ni valor fiscal. Un gasto guardado o trabajo cerrado no se puede editar.
+4. En **Avisos**, cargá el próximo mantenimiento. Podés guardar el archivo de calendario e importarlo. Cambios posteriores y avisos cerrados no se sincronizan con ese archivo.
+5. En **Mi tarjeta**, guardá un borrador. Con ficha aprobada, zona activa y documentos de prueba vigentes podés publicarla y descargar el QR o compartir el enlace manualmente. Cualquiera con el enlace ve el perfil de prueba. Desde otro celular con sesión de Cliente enviá una consulta ficticia. Volvé a la agenda para verla, archivarla o convertirla en cliente. Retirá la tarjeta y comprobá que el QR deje de abrirla.
+
+La comisión del taller es siempre cero. Para pedidos de DaleGo siguen vigentes las [reglas comerciales](BUSINESS_RULES.md). El ingreso por trabajos propios queda separado de **Ganancias**, que informa los pedidos intermediados.
+
 ## Qué podés probar
+
+Para pedir grúa, elegí el origen A con GPS, buscador o mapa, y marcá el destino B. Usá **Calcular por calles** para consultar la ruta estimada, o mantené la distancia directa. En la demo web, **Completar con datos de ejemplo** carga los dos puntos. Revisá el DNI de ejemplo y compará las propuestas por precio, llegada y reputación. En **Perfiles** podés practicar la presentación de documentos del prestador. No cargues datos reales en el ensayo.
 
 En la aplicación web elegí un servicio y tocá los motivos que describen el problema. Se agregan al texto y podés corregirlos. **Ver mapa** lleva al punto de encuentro. Marcá el lugar o tocá **Usar GPS en vivo** y aceptá el permiso del navegador. Verificá la calle sugerida y la altura. Si no se encuentra la calle, podés conservar las coordenadas y escribir una referencia. Usá **Buscar dirección** para actualizar la sugerencia después de mover el pin.
 
@@ -10,7 +28,7 @@ Antes de enviar, **Cancelar solicitud** permite descartar el borrador o seguir e
 
 Para probar las doce categorías sin servidor, abrí [PULSO-Auxilio-Movil.html](PULSO-Auxilio-Movil.html) con un navegador. Elegí Moto o Auto y tocá cualquier servicio. Podés comparar presupuestos ficticios, simular la contratación y consultar el saldo al finalizar. Es un recorrido precalculado. Para regenerarlo usá `npm run movil`.
 
-En el ensayo web, elegí un servicio y el vehículo, tocá **Completar con datos de ejemplo** y dejá marcada la opción de recibir propuestas simuladas. Revisá el pedido y tocá **Simular pedido**. En Tafí Viejo podés comparar al prestador que llega en moto con el que llega en camioneta. Para remolque se ofrece únicamente la segunda alternativa.
+En el ensayo web, elegí un servicio y el vehículo, tocá **Completar con datos de ejemplo** y dejá marcada la opción de recibir propuestas simuladas. Revisá el pedido y tocá **Simular pedido**. En Tafí Viejo podés comparar al prestador que llega en moto con el que llega en camioneta. Para remolque se comparan un utilitario equipado y una grúa.
 
 Con **Perfiles** podés seguir la operación como prestador o como administración desde el mismo navegador. Cada navegador tiene una práctica separada, que se borra en una hora o antes si se reinicia el servidor. Usá solo datos ficticios. No hay pagos, suscripciones, comunicaciones externas ni despachos reales.
 

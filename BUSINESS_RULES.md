@@ -43,7 +43,13 @@ Con la aceptación se guardan la propuesta elegida, sus importes, el medio de pa
 
 El piloto rechaza un contrato si el volumen acumulado de contratos sin cancelar excedería 9.007.199.254.740.991 centavos. Es el límite de representación exacta de enteros JSON en este cliente. Antes de ampliar la escala conviene pasar a importes decimales serializados como cadenas en toda la API y agregar saldos por período.
 
-## Cuándo se acredita un cliente propio
+## Mi taller y el origen de cada trabajo
+
+La agenda privada de cada prestador maneja trabajos y clientes propios, inclusive los contactos de WhatsApp o consultas mediante su QR. Se pueden registrar sin cuenta de cliente. No generan pedidos, contratos, exenciones ni cargos en el mercado. La comisión de cada versión está fijada en cero en la base. El cierre registra un ingreso declarado para la fecha del trabajo. Los gastos declarados se restan por fecha en la caja del taller y quedan fuera del saldo de comisiones de DaleGo. No se comprueba la cobranza.
+
+Las consultas de la tarjeta requieren sesión de cliente para evitar mensajes anónimos. Convertir una consulta en ficha no crea un turno ni altera el origen de pedidos existentes. Si se usa el sistema de pedidos dirigidos de DaleGo, aplica el procedimiento siguiente.
+
+## Cuándo se acredita un cliente propio en un pedido de DaleGo
 
 1. El prestador aprobado identifica al conductor registrado por su celular y presenta evidencia del vínculo previo.
 2. Administración valida la evidencia y aprueba el vínculo. La solicitud por sí sola no habilita la exención.

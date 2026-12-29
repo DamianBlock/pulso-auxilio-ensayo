@@ -1,5 +1,15 @@
 # Estado de DaleGo
 
+## Mi taller y controles del piloto · 29 de diciembre de 2026
+
+**1.0.0-pilot.15 · esquemas 009 y 010.** La agenda privada, clientes, consultas del QR, turnos, presupuestos PDF, historial, recordatorios y caja corresponden a cada prestador. Los trabajos propios se guardan en tablas separadas, con restricción de comisión cero y sin asientos del mercado. La tarjeta pública requiere una acción voluntaria y ficha habilitada. Al retirarla se invalida su enlace. Las consultas desde la app Cliente requieren sesión y no producen pedidos.
+
+Se integran también la gestión de permisos de [captación](GUIA-GOMERIAS.md), la bandeja de privacidad, documentos de ensayo con vencimiento, presupuestos de pedidos y adicionales con aceptación del cliente. Ver [operación y datos](README-LEGALES.md), [API](API.md), [migraciones](MIGRACION-009.md) y [pruebas de recuperación](ENSAYO-RECUPERACION.md). Sin cambios en las tasas para pedidos intermediados.
+
+**Validaciones.** Node 24.15.0, npm run check correcto y 247 de 247 pruebas de npm test sin omisiones con SQLite descartable y HTTP interno. Ensayo de migraciones en la rama aislada de PostgreSQL con PostGIS, del esquema 006 al 010, un contrato y un movimiento preservados y $1.234,60 de trabajo ficticio con comisión cero. Se deshizo el ensayo en la misma transacción y se confirmó el retorno a 006. Lectura con OpenCV de 16 QR sintéticos en tres tamaños.
+
+**Límites.** Falta la prueba completa con dos teléfonos físicos y la restauración de PostgreSQL. Los avisos de taller se consultan en la app y se exportan de forma manual al calendario. Los PDF pueden sustituir caracteres fuera de WinAnsi por signos de pregunta. Piloto con datos ficticios, sin pagos, mensajes automáticos a contactos ni despachos de auxilio reales. Las decisiones profesionales siguen pendientes.
+
 ## Captación privada de prestadores · 29 de diciembre de 2026
 
 **1.0.0-pilot.14** · /admin#captacion usa la sesión del titular y las aceptaciones vigentes. La agenda separa datos comerciales y cuentas operativas. La migración 008 crea la tabla y las validaciones en ambos motores. La carga se realiza por fuera del repositorio. Usar una sola ficha por teléfono. El rol de aplicación requiere SELECT e INSERT y UPDATE solo sobre stage, notes, followup, revision y updated_at. La migración se aplica con el propietario antes de iniciar esta versión.
