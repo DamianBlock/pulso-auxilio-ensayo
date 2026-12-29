@@ -80,6 +80,11 @@ test('Piloto comparte pedido, presupuesto, contrato y cierre entre dos celulares
   assert.equal(clientePendiente.legal.pending, true)
   assert.equal(conductorPendiente.legal.pending, true)
   assert.equal(conductorPendiente.profile, null)
+  // El titular puede solicitar sus datos sin aceptar una versión nueva.
+  const privacy=await cliente('/api/pilot/privacy',{request_type:'acceso'})
+  assert.equal((await cliente('/api/pilot/privacy')).items[0].id,privacy.id)
+  assert.deepEqual((await conductor('/api/pilot/privacy')).items,[])
+  await cliente('/api/admin/privacy',undefined,403)
   await cliente('/api/jobs', requestBody(zone), 403)
   await conductor('/api/jobs', undefined, 403)
   const general = { version: clientePendiente.legal.version, terms: true, privacy: true, marketing: false }
@@ -126,6 +131,21 @@ test('Piloto comparte pedido, presupuesto, contrato y cierre entre dos celulares
   await cliente('/api/logout', {})
   await cliente(path, undefined, 401)
   for (const status of ['en_route', 'arrived', 'working', 'completed']) {
+    if(status==='completed'){
+      const url=path+'/additions'
+      const extra={request_id:randomUUID(),action:'propose',description:'Válvula adicional',labor:10000,materials:5000}
+      await cliente(url,extra,401)
+      await cliente('/api/login',pasajero)
+      await cliente(url,extra,403)
+      await conductor(url,extra)
+      await conductor(path+'/status',{status},409)
+      const offered=await cliente(path)
+      assert.equal(offered.additions[0].status,'pending')
+      // El cliente rechaza y se mantiene el importe ya acordado.
+      await cliente(url,{action:'rejected',addition_id:extra.request_id})
+      assert.equal((await conductor(path)).additions[0].status,'rejected')
+      await cliente('/api/logout',{})
+    }
     await conductor(path + '/status', { status })
   }
   const reconectado = celular(app, 'cliente')
@@ -134,7 +154,13 @@ test('Piloto comparte pedido, presupuesto, contrato y cierre entre dos celulares
   const final = await reconectado(path)
   assert.equal(final.job.status, 'completed')
   assert.deepEqual(final.contract, confirmado.contract)
+  assert.equal(final.additions[0].status,'rejected')
+  assert.equal(final.settlement.total,final.contract.total)
   await reconectado('/api/account',undefined,403)
+  await reconectado('/api/logout',{})
+  await reconectado(path,undefined,401)
+  await reconectado('/api/pilot/privacy',undefined,401)
+  await cliente('/api/account',undefined,401)
   const cuentaPropia=await conductor('/api/account')
   assert.equal(cuentaPropia.balance,final.contract.commission)
   assert.equal(cuentaPropia.ledger.length,1)

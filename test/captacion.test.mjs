@@ -42,6 +42,37 @@ test('Captación del piloto restringida a administración, sin duplicados ni sob
     legal:{...legal,settings_at,documentation:true,commercial:true,service:true},
     invitation:(await admin('/api/pilot/invite',{role:'provider'})).invitation})
 
+  const mine='/api/pilot/privacy',box='/api/admin/privacy'
+  const request={request_type:'acceso'}
+  for(const api of [mine,box]){
+    await sesion(app)(api,undefined,401)
+    await sesion(app)(api,request,401)
+  }
+  await admin(mine,request,403)
+  await cliente(mine,{...request,user_id:'otro'},400)
+  await cliente(mine,{request_type:'invalido'},400)
+  const receipt=await cliente(mine,request)
+  assert.deepEqual(await cliente(mine,request),receipt)
+  const response={request_id:receipt.id,reply:'Se revisó el pedido de prueba.'}
+  for(const api of [cliente,conductor]){
+    await api(box,undefined,403)
+    await api(box,response,403)
+    await api(mine,response,400)
+  }
+  assert.deepEqual((await conductor(mine)).items,[])
+  const queue=(await admin(box)).items
+  assert.equal(queue.length,1)
+  assert.equal(queue[0].id,receipt.id)
+  assert.equal(queue[0].role,'driver')
+  assert.ok(queue[0].user_id)
+  await admin(box,{...response,reply:'x'},400)
+  await admin(box,{...response,request_id:'00000000-0000-0000-0000-000000000000'},404)
+  await admin(box,response)
+  await admin(box,response,409)
+  assert.equal((await cliente(mine)).items[0].reply,response.reply)
+  assert.deepEqual((await conductor(mine)).items,[])
+  assert.ok((await cliente(mine,{request_type:'baja'})).id)
+  assert.ok((await cliente('/api/state')).user)
   const alta={name:'Taller de prueba',zone:'Lomas de Tafí',category:'motos',address:'Calle de prueba 123',
     phone:'3815551234',source:'https://example.com/',wa:true}
   for(const invalido of [{phone:'123'},{category:'inexistente'},{source:'javascript:void(0)'}]){
@@ -79,4 +110,27 @@ test('Captación del piloto restringida a administración, sin duplicados ni sob
   const {item:cerrado}=await admin(path,cierre)
   await admin(path,{...cambio,revision:cerrado.revision},409)
   assert.deepEqual((await admin(path)).items,[cerrado])
+  assert.equal(cerrado.permission,'ninguno')
+  const permission={channel:'whatsapp',origin:'visita',date:'2025-08-01',confirmed:true}
+  await admin(path,{...cierre,revision:3,contact:permission},400)
+  await admin(path,{...alta,phone:'+54 9 381 555 1234'},409)
+  const second=(await admin(path,{...alta,phone:'3810000200'})).item
+  assert.equal(second.permission,'ninguno')
+  const edit={...cambio,id:second.id,revision:1,contact:permission}
+  for(const bad of [{origin:'publicado'},{confirmed:false},{date:'2099-01-01'},{channel:'todos'},{date:'2023-02-30'}]){
+    await admin(path,{...edit,contact:{...permission,...bad}},400)
+  }
+  const registered=(await admin(path,edit)).item
+  assert.equal(registered.permission,'whatsapp')
+  assert.equal(registered.permission_origin,'visita')
+  assert.equal(registered.permission_date,'2025-08-01')
+  const withdrawn=(await admin(path,{...edit,revision:2,contact:{channel:'ninguno'}})).item
+  assert.equal(withdrawn.permission,'ninguno')
+  assert.equal(withdrawn.permission_origin,'retiro')
+  await admin(path,edit,409)
+  const history=await app.db.all('SELECT channel FROM prospect_permissions WHERE prospect_id=? ORDER BY revision',second.id)
+  assert.deepEqual(history.map(x=>x.channel),['whatsapp','ninguno'])
+  await assert.rejects(app.db.run("UPDATE prospect_permissions SET channel='ambos'"),/inmutable/)
+  await assert.rejects(app.db.run('DELETE FROM privacy_requests'),/inmutable/)
+  await assert.rejects(app.db.run('DELETE FROM privacy_replies'),/inmutable/)
 })
