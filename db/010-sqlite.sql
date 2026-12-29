@@ -1,0 +1,12 @@
+CREATE TRIGGER workshop_works_update BEFORE UPDATE ON workshop_works
+BEGIN SELECT RAISE(ABORT,'El registro es inmutable'); END;
+CREATE TRIGGER workshop_works_delete BEFORE DELETE ON workshop_works
+BEGIN SELECT RAISE(ABORT,'El registro es inmutable'); END;
+CREATE TRIGGER workshop_expenses_update BEFORE UPDATE ON workshop_expenses
+BEGIN SELECT RAISE(ABORT,'El registro es inmutable'); END;
+CREATE TRIGGER workshop_expenses_delete BEFORE DELETE ON workshop_expenses
+BEGIN SELECT RAISE(ABORT,'El registro es inmutable'); END;
+CREATE TRIGGER workshop_requests_update BEFORE UPDATE ON workshop_requests
+BEGIN SELECT RAISE(ABORT,'El registro es inmutable'); END;
+CREATE TRIGGER workshop_requests_delete BEFORE DELETE ON workshop_requests
+BEGIN SELECT RAISE(ABORT,'El registro es inmutable'); END;
