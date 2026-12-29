@@ -231,3 +231,54 @@ body:has(#modal[open] .dg-lateral){overflow:hidden}
   #modal[open]:has(.dg-lateral){animation:dg-entrar .18s ease-out}
   @keyframes dg-entrar{from{transform:translateX(-100%)}}
 }
+/* Captación · solo para el panel de administración */
+.cap,.cap-edit,#cap-new:not([hidden]){display:grid;gap:16px;min-width:0}
+.cap [hidden]{display:none!important}
+.cap .flex{gap:10px;flex-wrap:wrap}
+.cap-grid,.cap-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;align-items:start}
+.cap-filters{grid-template-columns:repeat(4,minmax(0,1fr));align-items:center}
+.cap-search{grid-column:1/-1}
+.cap-filters .cap-check{grid-column:span 3}
+.cap-check{display:flex;align-items:center;gap:8px}
+.cap-totals{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.cap-totals div{display:grid;gap:4px;background:var(--ink);border-radius:16px;padding:15px 18px;color:#fff}
+.cap-totals span{font-size:.87rem}
+.cap-totals b{font-size:1.65rem;color:var(--lime)}
+.cap .cap-card{min-width:0;display:flex;align-self:stretch;flex-direction:column;gap:12px;padding:19px;overflow-wrap:anywhere}
+.cap-card h2{font-size:1.2rem}
+.cap-card p{font-size:.93rem}
+.cap-rubro,.cap-next,.cap-ok,.cap-source,.cap-sub{font-size:.87rem;font-weight:650}
+.cap-rubro,.cap-sub{color:var(--muted)}
+.cap .cap-sub{font-weight:400}
+.cap-source{text-decoration:underline;text-underline-offset:3px}
+.cap-ok{color:#136145}
+.cap-next{padding:7px 10px;border-radius:10px;background:#edf2fa}
+.cap-due{background:#fff1cf;color:#75430a}
+.cap-contact{display:grid;gap:5px;margin-top:auto}
+.cap-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+.cap-actions .btn{padding:10px 12px;font-size:.9rem}
+.cap-actions a:first-child{flex:1}
+.cap-actions .cap-wa{background:#116246;color:white}
+.cap-actions .cap-wa:hover{background:#0d5039}
+.cap-note{white-space:pre-wrap}
+.cap-card details{border-top:1px solid var(--line)}
+.cap-card summary{font-size:.94rem;font-weight:700;padding:14px 0 6px}
+.cap-edit{padding-top:10px}
+.cap label,.cap select,.cap input{min-width:0;max-width:100%}
+@media(max-width:970px){
+  .cap-grid,.cap-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cap-filters .cap-check{grid-column:span 2}
+  .cap-filters .link{justify-self:start}
+}
+@media(max-width:650px){
+  .cap-grid{grid-template-columns:minmax(0,1fr)}
+  .cap-totals{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .cap-totals div{padding:12px}
+  .cap-totals span{font-size:.8rem}
+  .cap-filters{padding:14px;gap:10px}
+  .cap-filters select{padding:10px 5px;font-size:.92rem}
+}
+@media(max-width:380px){
+  .cap-filters{grid-template-columns:minmax(0,1fr)}
+  .cap-filters .cap-check{grid-column:1}
+}

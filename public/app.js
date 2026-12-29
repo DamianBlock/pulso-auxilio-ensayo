@@ -21,7 +21,7 @@ const main=$('#main'), modal=$('#modal')
 const tabs={
   driver:{home:'Pedir auxilio',history:'Mis pedidos'},
   provider:{jobs:'Pedidos',profile:'Mi ficha',account:'Mi cuenta'},
-  admin:{overview:'Resumen',consultas:'Consultas',providers:'Prestadores',ledger:'Comisiones',rules:'Reglas',zones:'Cobertura',incidents:'Incidencias'}
+  admin:{overview:'Resumen',...(gestion?{captacion:'Captación'}:{}),consultas:'Consultas',providers:'Prestadores',ledger:'Comisiones',rules:'Reglas',zones:'Cobertura',incidents:'Incidencias'}
 }
 const names={driver:'Cliente',provider:'Prestador',admin:'Administración'}
 const demos={driver:'Inés · Cliente',provider:'Auxilio del Cerro · Prestador',second:'Taller Norte · Prestador en moto',crane:'Grúas del Valle · Prestador',admin:'Equipo DaleGo · Administración'}
@@ -329,6 +329,7 @@ function confirmRequest(){
 }
 async function signedIn(user){
   modal.close()
+  if(state.pilot&&gestion&&user.role==='admin'&&route()==='captacion')return refresh()
   if(state.pilot&&tipoApp==='cliente'&&user.role==='driver'&&servicioEnlace()){
     draft=null
     return refresh()
@@ -470,7 +471,7 @@ async function refresh(quiet=false){
     const jobView=tab==='job'&&/^[a-z0-9-]+$/i.test(key||'')
     let jobs=[],data
     if(jobView) data=await api('/api/jobs/'+key)
-    else if(state.user&&!['request','profile','account','rules','zones','incidents','ledger','providers','consultas'].includes(tab)) jobs=(await api('/api/jobs')).jobs
+    else if(state.user&&!['request','profile','account','rules','zones','incidents','ledger','providers','consultas','captacion'].includes(tab)) jobs=(await api('/api/jobs')).jobs
     if(version!==rev) return
     const result=JSON.stringify([route(),state,jobs,data])
     if(state.pilot){
@@ -482,7 +483,9 @@ async function refresh(quiet=false){
     if(data?.job.status==='cancelled'&&lastStatus!=='cancelled')quiet=false
     if(quiet&&(result===lastResult&&!(state.pilot&&tab==='overview')||editing())) return
     const c=ctx(tab,jobs)
-    const html=invitado?(gestion?portadaGestion(target==='activar'):portadaPiloto(tipoApp,servicio)):jobView?detail(c,data):tab==='consultas'&&role()==='admin'?await informeConsultas(c):
+    const agenda=tab==='captacion'&&gestion&&state.pilot&&state.user?.role==='admin'
+      ?await Promise.all([import('./captacion.js'),api('/api/admin/captacion')]):null
+    const html=agenda?'<div id="dg-leads"></div>':invitado?(gestion?portadaGestion(target==='activar'):portadaPiloto(tipoApp,servicio)):jobView?detail(c,data):tab==='consultas'&&role()==='admin'?await informeConsultas(c):
       listaPiloto?pedidosPiloto(c,row,route()):role()!=='driver'?await panel(c):tab==='history'?history(jobs):tab==='request'?request(key):home(jobs)
     if(version!==rev||quiet&&editing()) return
     lastResult=result
@@ -493,6 +496,7 @@ async function refresh(quiet=false){
     const instalar=(state.trial||state.pilot)&&appInstalable&&tab===defaultTab()
     const barra=instalar?barraInstalacion(appInstalable):''
     main.innerHTML=state.pilot&&(!gestion||invitado)?html+barra:barra+html
+    if(agenda)agenda[0].conectarCaptacion(main.querySelector('#dg-leads'),agenda[1].items,{api,esc,toast})
     if(instalar)conectarInstalacion(main)
     if(invitado&&tipoApp&&target==='registro'&&!quiet&&!modal.open){
       window.history?.replaceState(null,'',location.pathname)
