@@ -1,5 +1,13 @@
 # Estado de DaleGo
 
+## Captación privada de prestadores · 29 de diciembre de 2026
+
+**1.0.0-pilot.14** · /admin#captacion usa la sesión del titular y las aceptaciones vigentes. La agenda separa datos comerciales y cuentas operativas. La migración 008 crea la tabla y las validaciones en ambos motores. La carga se realiza por fuera del repositorio. Usar una sola ficha por teléfono. El rol de aplicación requiere SELECT e INSERT y UPDATE solo sobre stage, notes, followup, revision y updated_at. La migración se aplica con el propietario antes de iniciar esta versión.
+
+Los filtros cubren zona de interés, rubro, etapa, canal y seguimientos. Hay alta manual, notas y revisión optimista. No contactar bloquea enlaces y nuevas fechas. WhatsApp abre un borrador individual, sin enviar ni cambiar la etapa. Verificar permiso, teléfono, cobertura y atención móvil. Un local puede estar fuera del área y publicar que llega a ella. Las fichas nunca habilitan prestadores.
+
+Con Node 24.15.0 y SQLite descartable pasaron npm run check y 217 de 217 pruebas de npm test tras aislar el envío del formulario. Se probaron el rechazo de accesos sin sesión, de clientes y de conductores, los duplicados, fechas, fuentes, filtros, bloqueo y ediciones obsoletas. Se verificaron nuevamente la sintaxis y dos pruebas de interfaz después de ajustar el aviso de contacto. Sin envíos externos ni validación de la vigencia de las líneas. El navegador no pudo abrir la vista local. Queda pendiente la prueba visual desde un teléfono con sesión del titular.
+
 ## Acceso del titular en /admin · 28 de diciembre de 2026
 
 **1.0.0-pilot.13** · La dirección de entrada e inicio de DaleGo Gestión en el piloto es /admin. Las variantes /admin/, /gestion y /gestion/ redirigen a esa dirección. Se mantuvieron el identificador de la PWA, la URL del manifiesto y los íconos. El reintento sin conexión vuelve a /admin. La portada, Cliente y Conductor siguen sin publicar el acceso. Se conserva la sesión administrativa y la autorización de la API por rol y recurso.
