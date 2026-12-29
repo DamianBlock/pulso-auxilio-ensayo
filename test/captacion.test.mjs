@@ -75,13 +75,15 @@ test('Captación del piloto restringida a administración, sin duplicados ni sob
   assert.ok((await cliente('/api/state')).user)
   const alta={name:'Taller de prueba',zone:'Lomas de Tafí',category:'motos',address:'Calle de prueba 123',
     phone:'3815551234',source:'https://example.com/',wa:true}
-  for(const invalido of [{phone:'123'},{category:'inexistente'},{source:'javascript:void(0)'}]){
+  for(const invalido of [{phone:'123'},{category:'inexistente'},{source:'javascript:void(0)'},{zone:'Córdoba'},
+    {zone:'__proto__'},{mobile:true},{mobile_since:new Date().toISOString()}]){
     await admin(path,{...alta,...invalido},400)
   }
   assert.deepEqual((await admin(path)).items,[])
   const {item}=await admin(path,alta)
   assert.ok(item.id)
   assert.equal(item.stage,'nuevo')
+  assert.equal(item.mobile_since,'')
   assert.equal(item.revision,1)
   assert.equal(item.phone,alta.phone)
   assert.equal(item.wa,1)
@@ -133,4 +135,47 @@ test('Captación del piloto restringida a administración, sin duplicados ni sob
   await assert.rejects(app.db.run("UPDATE prospect_permissions SET channel='ambos'"),/inmutable/)
   await assert.rejects(app.db.run('DELETE FROM privacy_requests'),/inmutable/)
   await assert.rejects(app.db.run('DELETE FROM privacy_replies'),/inmutable/)
+
+  await t.test('Normaliza teléfonos del interior y evita duplicados entre localidades',async()=>{
+    for(const [zone,prefix] of [['Monteros','3863'],['Concepción','3865']]){
+      const local={...alta,zone,phone:'0'+prefix+' 15-000123'}
+      const {item:interior}=await admin(path,local)
+      assert.equal(interior.zone,zone)
+      assert.equal(interior.phone,prefix+'000123')
+      await admin(path,{...alta,phone:'+54 9 '+prefix+' 000123'},409)
+      await admin(path,{...alta,phone:'0'+prefix+' 15-0001234'},400)
+    }
+  })
+
+  await t.test('Solo administración puede confirmar asistencia móvil en una ficha verificada',async()=>{
+    const {item:base}=await admin(path,{...alta,phone:'0381 15-0001234',zone:'Trancas'})
+    const change={id:base.id,revision:1,notes:'Visita',followup:'',stage:'verificado',mobile:true}
+    for(const [usuario,estado] of [[sesion(app),401],[cliente,403],[conductor,403]]){
+      await usuario(path,change,estado)
+    }
+    for(const stage of ['nuevo','contactado','interesado','entrevistado','registrado','descartado','no_contactar']){
+      await admin(path,{...change,stage},400)
+    }
+    for(const mobile of ['true',1,null,{}])await admin(path,{...change,mobile},400)
+    await admin(path,{...change,mobile_since:new Date().toISOString()},400)
+    const {item:confirmed}=await admin(path,change)
+    assert.equal(confirmed.mobile_since,confirmed.updated_at)
+    assert.equal(new Date(confirmed.mobile_since).toISOString(),confirmed.mobile_since)
+    assert.equal(confirmed.permission,'ninguno')
+    assert.deepEqual((await admin(path)).items.find(row=>row.id===base.id),confirmed)
+    await admin(path,{...change,mobile:false},409)
+    const notesOnly={id:base.id,stage:'verificado',notes:'Otra visita',followup:''}
+    const {item:kept}=await admin(path,{...notesOnly,revision:2})
+    assert.equal(kept.mobile_since,confirmed.mobile_since)
+    const {item:repeat}=await admin(path,{...change,revision:3})
+    assert.equal(repeat.mobile_since,confirmed.mobile_since)
+    const {item:removed}=await admin(path,{...change,revision:4,mobile:false})
+    assert.equal(removed.mobile_since,'')
+    const {item:again}=await admin(path,{...change,revision:5})
+    assert.equal(again.mobile_since,again.updated_at)
+    const {item:unverified}=await admin(path,{...notesOnly,revision:6,stage:'registrado'})
+    assert.equal(unverified.mobile_since,'')
+    const {item:verified}=await admin(path,{...notesOnly,revision:7})
+    assert.equal(verified.mobile_since,'')
+  })
 })

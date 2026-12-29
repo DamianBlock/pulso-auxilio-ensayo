@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openDb } from '../src/db.mjs';
+import { localidades } from '../public/territorio.js';
 import { randomUUID } from 'node:crypto';
 
 async function local(t) {
@@ -100,7 +101,7 @@ async function seed(tx) {
   return { job, quote, provider, driver, zone, stamp };
 }
 
-test('SQLite 002 a 010 conserva el contrato y el cargo, sin inventar la movilidad ni el destino', async t => {
+test('SQLite 002 a 011 conserva el contrato y el cargo, sin inventar la movilidad ni el destino', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'pulso-movilidad-'));
   const filename = join(dir, 'anterior.sqlite');
   let db;
@@ -135,7 +136,7 @@ test('SQLite 002 a 010 conserva el contrato y el cargo, sin inventar la movilida
   const { job, driver, provider, zone, stamp } = data;
   db = await openDb({ filename, url: '' });
   assert.deepEqual((await db.all('SELECT version FROM schema_versions ORDER BY version')).map(r => r.version),
-    ['001','002','003','004','005','006','007','008','009','010']);
+    ['001','002','003','004','005','006','007','008','009','010','011']);
   assert.deepEqual(await db.all('SELECT * FROM pilot_consents'), []);
   assert.deepEqual(await db.all('SELECT * FROM pilot_marketing'), []);
   const defaults = {
@@ -182,6 +183,74 @@ async function checkGeo(db, provider) {
   await assert.rejects(db.nearby(-91, 0), /Coordenadas/);
   await assert.rejects(db.nearby(0, NaN), /Coordenadas/);
 }
+
+test('Los límites de zona de la agenda coinciden con las localidades de ambos motores', async () => {
+  for (const dialect of ['sqlite', 'postgis']) {
+    const sql = await readFile(new URL('../db/011-' + dialect + '.sql', import.meta.url), 'utf8');
+    const list = sql.match(/CHECK\s*\(\s*zone\s+IN\s*\(([^)]+)\)\s*\)/i)[1];
+    const names = [...list.matchAll(/'((?:''|[^'])*)'/g)].map(match => match[1].replaceAll("''", "'"));
+    assert.deepEqual(names.sort(), Object.keys(localidades).sort(), dialect);
+  }
+});
+
+test('SQLite 010 a 011 conserva fichas, historial de permisos y restricciones, sin presumir asistencia móvil', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dalego-captacion-'));
+  const filename = join(dir, 'anterior.sqlite');
+  let db;
+  t.after(async () => {
+    await db?.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const sql = name => readFile(new URL('../db/' + name + '.sql', import.meta.url), 'utf8');
+  const old = new DatabaseSync(filename);
+  const stamp = '2025-08-01T12:00:00.000Z';
+  const id = randomUUID(), actor = randomUUID();
+  let before, history;
+  try {
+    old.exec('PRAGMA foreign_keys=ON; PRAGMA recursive_triggers=ON');
+    old.exec('CREATE TABLE schema_versions(version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
+    const run = (query, ...args) => old.prepare(query).run(...args);
+    for (const version of ['001','002','003','004','005','006','007','008','009','010']) {
+      old.exec((await sql(version)).replaceAll('BIGINT', 'INTEGER').replaceAll('DOUBLE PRECISION', 'REAL')
+        .replace(/^-- @sqlite /gm, '').replace(/^\);$/gm, ') STRICT;'));
+      old.exec(await sql(version + '-sqlite'));
+      run('INSERT INTO schema_versions VALUES (?,?)', version, stamp);
+    }
+    run("INSERT INTO users(id,role,name,phone,password_hash,created_at) VALUES (?,'admin','Prueba','3810000000','hash',?)", actor, stamp);
+    run(`INSERT INTO prospects(id,name,zone,category,address,phone,source,wa,stage,notes,followup,revision,created_at,updated_at)
+      VALUES (?,'Taller de prueba','Centro','motos','Calle de prueba','3810000001','https://example.invalid/',1,
+        'verificado','Revisar','2025-08-04',3,?,?)`, id, stamp, '2025-08-02T12:00:00.000Z');
+    run(`INSERT INTO prospect_permissions VALUES
+      (?,2,'ambos','visita','2025-08-01',?,?,'piloto_prestadores'),
+      (?,3,'ninguno','retiro','2025-08-02',?,?,'piloto_prestadores')`,
+      id, stamp, actor, id, '2025-08-02T12:00:00.000Z', actor);
+    before = { ...old.prepare('SELECT * FROM prospects').get() };
+    history = old.prepare('SELECT * FROM prospect_permissions ORDER BY revision').all().map(row => ({ ...row }));
+  } finally {
+    old.close();
+  }
+  db = await openDb({ filename, url: '' });
+  assert.deepEqual(await db.all('SELECT * FROM prospects'), [{ ...before, mobile_since: '' }]);
+  assert.deepEqual(await db.all('SELECT * FROM prospect_permissions ORDER BY revision'), history);
+  assert.deepEqual(await db.all('PRAGMA foreign_key_check'), []);
+  assert.equal((await db.get('PRAGMA integrity_check')).integrity_check, 'ok');
+  for (const table of ['prospects', 'prospect_permissions']) {
+    assert.equal((await db.get('SELECT strict FROM pragma_table_list WHERE name=?', table)).strict, 1);
+  }
+  const indexes = await db.all("SELECT name FROM pragma_index_list('prospects') WHERE origin='c' ORDER BY name");
+  assert.deepEqual(indexes.map(row => row.name), ['prospects_stage_followup', 'prospects_zone_category']);
+  await assert.rejects(db.run('DELETE FROM prospects'), /FOREIGN KEY/);
+  await assert.rejects(db.run('DELETE FROM prospect_permissions'), /inmutable/);
+  await assert.rejects(db.run("UPDATE prospect_permissions SET channel='ambos'"), /inmutable/);
+  await assert.rejects(db.run("UPDATE prospects SET phone='381000000X'"), /Teléfono inválido/);
+  await assert.rejects(db.run(`INSERT INTO prospects(id,name,zone,category,phone,wa,created_at,updated_at)
+      VALUES (?,'Otra ficha','Concepción','motos','386500000X',0,?,?)`, randomUUID(), stamp, stamp), /Teléfono inválido/);
+  await assert.rejects(db.run("UPDATE prospects SET zone='Córdoba'"), /CHECK/);
+  await assert.rejects(db.run("UPDATE prospects SET mobile_since='ayer'"), /CHECK/);
+  await db.run("UPDATE prospects SET zone='Concepción', mobile_since=?", stamp);
+  await assert.rejects(db.run("UPDATE prospects SET stage='registrado'"), /CHECK/);
+  assert.deepEqual(await db.get('SELECT zone,mobile_since FROM prospects'), { zone: 'Concepción', mobile_since: stamp });
+});
 
 test('La búsqueda aplica el radio del prestador en kilómetros y valida ejes', async t => {
   const db = await local(t);

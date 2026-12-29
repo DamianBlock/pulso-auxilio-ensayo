@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {mapaCaptacion} from '../public/mapa-captacion.js'
+import {localidades} from '../public/territorio.js'
 import {chatLink,filtrar,canContact,currentChannel} from '../public/captacion.js'
 
 test('Un cambio de permiso en otro dispositivo invalida el acceso anterior sin abrir chats',async()=>{
@@ -41,4 +43,38 @@ test('Filtros de agenda por acentos, número argentino, etapa, canal y seguimien
   assert.deepEqual(filtrar([a,b],{permission:'whatsapp'}),[a])
   assert.deepEqual(filtrar([a,b],{origin:'visita'}),[a])
   assert.equal(canContact({...a,stage:'no_contactar'},'llamada'),false)
+})
+
+test('Interior separa las cuatro zonas originales y combina departamento, corredor, localidad y rubro',()=>{
+  const a={name:'Taller uno',zone:'Concepción',stage:'verificado',category:'motos',mobile_since:'2026-12-29T18:00:00.000Z'}
+  const b={...a,zone:'Aguilares',category:'gomeria',mobile_since:''}
+  const c={...a,zone:'Tafí Viejo',stage:'contactado',mobile_since:''}
+  const d={...a,zone:'Tafí del Valle',stage:'nuevo'}
+  const items=[a,b,c,d]
+  for(const [params,expected] of [
+    [{area:'interior'},[a,b,d]],[{area:'base'},[c]],[{department:'Chicligasta'},[a]],
+    [{route:'RN 38'},[a,b]],[{route:'RN 65',zone:'Concepción',category:'motos',area:'interior'},[a]],
+    [{route:'RP 307',q:'tafi'},[d]],[{q:'chicligasta'},[a]],[{route:'RN 38',zone:'Tafí Viejo'},[]],
+    [{zone:'Otra'},[]],[{department:'Capital',route:'RN 38'},[]],[{route:'RN 3'},[]],
+    [{coverage:'movil'},[a]],[{coverage:'pendiente'},[b,c,d]],[{area:'base',coverage:'movil'},[]]
+  ])assert.deepEqual(filtrar(items,params),expected)
+})
+test('Cada departamento tiene polígono y botón, sin exponer campos privados en el mapa',()=>{
+  const names=new Set(Object.values(localidades).map(p=>p.d))
+  assert.equal(names.size,17)
+  const base={name:'Privado',phone:'3810000000',notes:'Solo administración',zone:'Aguilares',stage:'verificado'}
+  const items=[base,{...base,mobile_since:'2026-12-29T18:00:00.000Z'},{...base,zone:'Concepción',stage:'nuevo'}]
+  const html=mapaCaptacion(items,'Río Chico')
+  assert.equal((html.match(/<g data-dept=/g)||[]).length,17)
+  for(const name of names){
+    assert.ok(html.includes('<g data-dept="'+name+'"'))
+    assert.ok(html.includes('<button type="button" data-dept="'+name+'"'))
+  }
+  assert.match(html,/Río Chico · 2 candidatos/)
+  assert.doesNotMatch(html,/Privado|3810000000|Solo administración/)
+  const check=mapaCaptacion(items,'Río Chico','movil')
+  assert.match(check,/Río Chico · 1 con servicio móvil confirmado de 2/)
+  assert.match(check,/Chicligasta · 0 con servicio móvil confirmado de 1/)
+  assert.match(check,/Trancas · Sin fichas con estos filtros/)
+  assert.match(mapaCaptacion([]),/Tucumán · Sin fichas con estos filtros/)
 })
