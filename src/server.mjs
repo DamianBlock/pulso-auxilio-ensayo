@@ -20,7 +20,7 @@ import {taller,tarjeta} from './taller.mjs'
 
 const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',webmanifest:'application/manifest+json',png:'image/png',webp:'image/webp'}
 const assets=new Set(['index.html','style.css','app.js','acceso-piloto.js','detail.js','panels.js','panels.css','auxilio.svg','mark.svg','manifest.webmanifest','sw.js','icons.js','icon-180.png','icon-192.png','icon-512.png',
-  'mostrar-clave.js','captacion.js','presupuesto.js','revision-piloto.js',
+  'mostrar-clave.js','captacion.js','territorio.js','mapa-captacion.js','mapa-captacion.css','presupuesto.js','revision-piloto.js',
   'taller.js','taller.css','tarjeta.js','tarjeta.css','qr.js',
   ...Object.keys(SERVICES).map(key=>key+'-mini-v1.webp'),
   ...Object.keys(SERVICES).filter(key=>!['tow','maintenance'].includes(key)).map(key=>key+'-v1.webp'),

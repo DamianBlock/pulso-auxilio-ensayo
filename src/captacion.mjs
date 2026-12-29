@@ -1,7 +1,8 @@
 import {randomUUID} from 'node:crypto'
 import {check,str} from './util.mjs'
+import {localidades} from '../public/territorio.js'
 
-const zones=['Lomas de Tafí','Tafí Viejo','Centro','Yerba Buena']
+const zones=Object.keys(localidades)
 const categories=['gomeria','bateria','mecanica','electricidad','motos','auxilio']
 const stages=['nuevo','contactado','interesado','entrevistado','registrado','verificado','descartado','no_contactar']
 function fields(body,allowed){
@@ -10,7 +11,8 @@ function fields(body,allowed){
 function phoneAR(value){
   const raw=str(value,10,32,'Teléfono')
   check(/^\+?[\d ()-]+$/.test(raw),'Revisá el teléfono.')
-  const digits=raw.replace(/\D/g,'').replace(/^54(?:9)?(?=\d{10}$)/,'').replace(/^0/,'').replace(/^38115(?=\d{7}$)/,'381')
+  const digits=raw.replace(/\D/g,'').replace(/^54(?:9)?(?=\d{10}$)/,'').replace(/^0/,'')
+    .replace(/^38115(?=\d{7}$)/,'381').replace(/^(386[357])15(?=\d{6}$)/,'$1')
   check(/^[1-3]\d{9}$/.test(digits),'Usá el código de área y el número argentino de diez dígitos.')
   return digits
 }
@@ -67,21 +69,24 @@ export async function captacion({db,user,method,body,pilot}){
   const stamp=new Date().toISOString()
   let id
   if(Object.hasOwn(body,'id')){
-    fields(body,['id','revision','stage','notes','followup','contact'])
+    fields(body,['id','revision','stage','notes','followup','contact','mobile'])
     id=str(body.id,36,36,'Identificador')
     check(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id),'Ficha inválida.')
     check(Number.isSafeInteger(body.revision)&&body.revision>0&&body.revision<2147483647,'Versión inválida.')
     check(stages.includes(body.stage),'Etapa inválida.')
+    check(!Object.hasOwn(body,'mobile')||typeof body.mobile==='boolean','Indicá si confirmó asistencia móvil.')
+    check(body.mobile!==true||body.stage==='verificado','Solo las fichas verificadas pueden confirmar asistencia móvil.')
     const notes=str(body.notes,0,1200,'Notas')
     const followup=schedule(body.followup)
     check(!followup||!['no_contactar','descartado'].includes(body.stage),'Quitá el seguimiento para cerrar la ficha.')
     const permission=permissionFor(body)
-    const before=await db.get('SELECT stage,revision FROM prospects WHERE id=?',id)
+    const before=await db.get('SELECT stage,revision,mobile_since FROM prospects WHERE id=?',id)
     check(before,'No se encontró esa ficha.',404)
     check(before.revision===body.revision,'La ficha cambió. Actualizá antes de guardar.',409)
     check(before.stage!=='no_contactar'||body.stage==='no_contactar','El contacto está bloqueado.',409)
-    const edit=await db.run('UPDATE prospects SET stage=?, notes=?, followup=?, updated_at=?, revision=revision+1 WHERE id=? AND revision=?',
-      body.stage,notes,followup,stamp,id,body.revision)
+    const mobileSince=body.stage!=='verificado'||body.mobile===false?'':before.mobile_since||(body.mobile===true?stamp:'')
+    const edit=await db.run('UPDATE prospects SET stage=?, notes=?, followup=?, mobile_since=?, updated_at=?, revision=revision+1 WHERE id=? AND revision=?',
+      body.stage,notes,followup,mobileSince,stamp,id,body.revision)
     check(edit.changes===1,'La ficha cambió. Actualizá antes de guardar.',409)
     if(permission&&before.stage!=='no_contactar'){
       await db.run(`INSERT INTO prospect_permissions
