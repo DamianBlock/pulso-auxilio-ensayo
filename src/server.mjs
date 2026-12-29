@@ -14,10 +14,11 @@ import {jobsApi} from './jobs.mjs'
 import {createExample} from './example.mjs'
 import {trialPool,trialQuotes} from './trial.mjs'
 import {consultas,purgarConsultas} from './consultas.mjs'
+import {captacion} from './captacion.mjs'
 
 const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',webmanifest:'application/manifest+json',png:'image/png',webp:'image/webp'}
 const assets=new Set(['index.html','style.css','app.js','acceso-piloto.js','detail.js','panels.js','panels.css','auxilio.svg','mark.svg','manifest.webmanifest','sw.js','icons.js','icon-180.png','icon-192.png','icon-512.png',
-  'mostrar-clave.js',
+  'mostrar-clave.js','captacion.js',
   ...Object.keys(SERVICES).map(key=>key+'-mini-v1.webp'),
   ...Object.keys(SERVICES).filter(key=>!['tow','maintenance'].includes(key)).map(key=>key+'-v1.webp'),
   'motivos.js','motivos.css','mapa.js','mapa.css','ubicacion.js','traslado.js','traslado.css','identidad.js','identidad.css','comparar.css','consultas.js','consultas.css',
@@ -198,6 +199,7 @@ export async function start({filename,url,port=4310,host='127.0.0.1',demo=false,
           }
           if(user)requireAcceptance(choice)
         }
+        if(path==='/api/admin/captacion')return captacion({db:tx,user,method,body,pilot})
         if(path==='/api/consultas'||path==='/api/admin/consultas'){
           if(demo&&path==='/api/admin/consultas'){
             check(user,'Ingresá para continuar.',401)
