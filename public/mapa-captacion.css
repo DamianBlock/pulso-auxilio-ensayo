@@ -1,0 +1,156 @@
+/* El mapa se adapta al ancho disponible en el panel de administración. */
+.mc-panel {
+  container: captacion / inline-size;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 19px;
+  min-width: 0;
+  padding: clamp(12px, 2vw, 22px);
+}
+.mc-panel button {
+  line-height: 1.24;
+  font-size: .9rem;
+  font-weight: 650;
+  min-height: 42px;
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.mc-head, .mc-current, .mc-key, .mc-key > span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mc-head, .mc-current { justify-content: space-between }
+.mc-modes {
+  display: flex;
+  background: #edf1f5;
+  padding: 4px;
+  border-radius: 13px;
+}
+.mc-modes button { flex: 1 1 auto; padding: 8px 14px }
+.mc-modes button[aria-pressed=true] { color: white; background: var(--ink) }
+.mc-body {
+  display: grid;
+  gap: 18px;
+  margin: 16px 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.mc-map {
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  border-radius: 14px;
+  background-color: #f5f8fa;
+  background-image: radial-gradient(#dce5ec .8px, transparent 1px);
+  background-size: 16px 16px;
+  max-height: 420px;
+}
+.mc-map svg { display: block; width: 100%; height: auto; max-height: 420px }
+.mc-c0 { --tono: #d9e9f8 }
+.mc-c1 { --tono: #80d9cf }
+.mc-c2 { --tono: #056e76; --numero: white }
+.mc-c3 { --tono: #143d70; --numero: white }
+.mc-s0 { --tono: #e6e9ed }
+.mc-m0 { --tono: #ffa997 }
+.mc-m1 { --tono: #ffc251 }
+.mc-m2 { --tono: #126846; --numero: white }
+.mc-map g { cursor: pointer }
+.mc-map polygon {
+  fill: var(--tono);
+  stroke: #57758a;
+  stroke-width: 1;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.mc-map g:hover polygon, .mc-map g:focus-visible polygon {
+  stroke: #081d37;
+  stroke-width: 3;
+  filter: brightness(.92);
+}
+.mc-map .mc-outline {
+  pointer-events: none;
+  stroke: #152039;
+  stroke-width: 3;
+  fill: none;
+  filter: drop-shadow(0 0 3px white);
+}
+.mc-map text {
+  fill: var(--numero, var(--ink));
+  font-size: 60px;
+  font-weight: 750;
+  text-anchor: middle;
+  pointer-events: none;
+  user-select: none;
+}
+.mc-map [data-dept="Capital"] text { font-size: 52px }
+.mc-info { min-width: 0; align-self: center }
+.mc-key {
+  gap: 6px 17px;
+  color: var(--text);
+  font-weight: 600;
+  font-size: .88rem;
+}
+.mc-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid #10233c40;
+  background: var(--tono);
+}
+.mc-swatch.mc-s0 { border: 1px dashed #738291 }
+.mc-current {
+  margin: 10px 0;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.mc-current strong { flex: 1; font-size: .98rem; line-height: 1.3 }
+.mc-current button {
+  padding: 6px 10px;
+  color: #155268;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mc-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 194px), 1fr));
+  gap: 5px;
+  max-height: 232px;
+  overflow: auto;
+  padding: 5px;
+  margin: -5px;
+  scroll-padding-block: 5px;
+}
+.mc-list button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 8px;
+  text-align: left;
+  align-items: center;
+  border: 1px solid var(--line);
+  font-weight: 500;
+  padding: 6px 9px;
+}
+.mc-list button b { font-size: .95rem }
+.mc-list button:hover, .mc-current button:hover { background-color: #eff6f9 }
+.mc-list button[aria-pressed=true] {
+  background-color: var(--ink);
+  border-color: var(--ink);
+  color: white;
+  font-weight: 650;
+}
+.mc-list button[aria-pressed=true] .mc-swatch { border-color: white }
+.mc-note { font-size: .86rem; line-height: 1.5 }
+.mc-note a { color: #155268; font-weight: 650; text-decoration: underline; text-underline-offset: 3px }
+@container captacion (min-width: 720px) {
+  .mc-body { grid-template-columns: minmax(270px, 2fr) minmax(430px, 3fr) }
+  .mc-list { max-height: 330px }
+}
+@container captacion (max-width: 470px) {
+  .mc-modes { width: 100% }
+  .mc-modes button { padding-inline: 5px; font-size: .86rem }
+  .mc-key { gap: 6px 12px }
+  .mc-body { gap: 12px }
+}

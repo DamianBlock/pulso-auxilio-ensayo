@@ -1,3 +1,4 @@
+@import url("./mapa-captacion.css");
 /* Pantallas exclusivas del piloto privado. Las fotos quedan sin filtros. */
 .piloto main{padding-top:22px}
 .piloto .btn,.piloto .link,.piloto .back,.piloto .jump-map{min-height:44px}
@@ -299,4 +300,28 @@ body:has(#modal[open] .dg-lateral){overflow:hidden}
 @media(max-width:380px){
   .cap-filters{grid-template-columns:minmax(0,1fr)}
   .cap-filters .cap-check{grid-column:1}
+}
+
+.cap .cap-region{display:grid;gap:12px;min-width:0}
+.cap .cap-zonebar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.cap .cap-zonebar select{width:100%;text-overflow:ellipsis}
+.cap .cap-zonebar label{display:grid;gap:5px}
+.cap .cap-region-foot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.cap .cap-region-foot p{flex:1 1 260px}
+.cap .cap-region-foot button{font-size:.94rem}
+.cap .cap-region .cap-ok{display:block}
+.cap .cap-filters .cap-actions{grid-column:1/-1;justify-content:space-between;align-items:center}
+.cap .cap-filters .cap-actions .cap-check{flex:1 1 220px}
+.cap .cap-region [data-cap-map]{min-width:0}
+.cap .cap-where{font-size:.86rem;line-height:1.5;display:block;margin:4px 0;color:var(--muted)}
+.cap .cap-results:focus{outline-offset:4px}
+.cap .cap-results{scroll-margin-top:90px}
+.cap .cap-edit .cap-check:has([name=mobile]:disabled){color:var(--muted)}
+@media(max-width:850px){
+  .cap .cap-zonebar{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .cap .cap-zonebar select{font-size:1rem;padding-inline:6px}
+  .cap .cap-region{padding:12px;gap:8px}
+}
+@media(max-width:365px){
+  .cap .cap-zonebar{grid-template-columns:minmax(0,1fr)}
 }
