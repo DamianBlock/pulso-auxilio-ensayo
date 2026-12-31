@@ -50,6 +50,17 @@ async function fixture(t,{offline=false,fail=false}={}){
   return {inbox,db,session,a,signup}
 }
 
+test('Documentación reutiliza el correo verificado por el alta y no admite el sustituto de ejemplo',async t=>{
+  const {a,inbox,signup}=await fixture(t)
+  const {user}=await signup()
+  const h={'X-DaleGo-Cuenta':user.id}
+  const view=await a('/api/verificacion',undefined,200,h)
+  assert.equal(view.accountEmail,true)
+  assert.deepEqual(view.contacts,{email:true,sms:false})
+  await a('/api/verificacion/contacto',{action:'send',channel:'email'},409,h)
+  assert.equal(inbox.length,0)
+})
+
 test('vincular correo requiere sesión, acuerdos, contraseña y PIN correctos de la misma cuenta',async t=>{
   const {db,session,inbox}=await fixture(t)
   const admin=session(''),login={phone:'3810000210',password:token()}

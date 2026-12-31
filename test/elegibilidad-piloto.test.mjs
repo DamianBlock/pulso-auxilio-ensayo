@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {createHash,randomBytes} from 'node:crypto'
 import {start} from '../src/server.mjs'
 import {inProcess,requestBody,offer} from './support/http.mjs'
+import {verificarCuenta} from './support/verificacion.mjs'
 import {command,panel} from '../public/panels.js'
 import {leerDocumentos,solicitudDocumentos,estadoDocumentos} from '../public/identidad.js'
 
@@ -14,9 +15,10 @@ const docs={example:true,vehiculo_ejemplo:'A',licencia_hasta:'2098-12-31',seguro
 function session(app,channel){
   const headers={Host:'documentacion.invalid',Origin:publicOrigin,'Content-Type':'application/json'}
   if(channel)headers['X-DaleGo-App']=channel
-  return async(route,body,status=200)=>{
+  return async(route,body,status=200,expected)=>{
     const response=await inProcess(app.server,new URL(route,'http://127.0.0.1'),{
-      method:body===undefined?'GET':'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(15000)
+      method:body===undefined?'GET':'POST',headers:expected?{...headers,'X-DaleGo-Cuenta':expected}:headers,
+      body:JSON.stringify(body),signal:AbortSignal.timeout(15000)
     })
     const result=await response.json()
     assert.equal(response.status,status,route+' · '+(result.error||response.status))
@@ -57,6 +59,10 @@ test('Piloto · ficha revisada, moto que atiende autos, cambio de vehículo y ve
   }
   await provider(path,{...present(),services:['tow']},400)
   assert.equal((await provider(path,present())).approved,0)
+  await driver('/api/jobs',requestBody(zone,{vehicle_type:'car'}),409)
+  await admin(approve,await review(),409)
+  await verificarCuenta(driver,admin)
+  const fichaA=await verificarCuenta(provider,admin)
   const first=await review()
   assert.ok(first.review_id)
   await admin(approve,{...first,documents_reviewed:false},409)
@@ -74,8 +80,21 @@ test('Piloto · ficha revisada, moto que atiende autos, cambio de vehículo y ve
   await provider(stale+'/quotes',offer,403)
   await driver(stale+'/accept',accept,409)
   await admin(approve,first,409)
+  const cambio=await provider('/api/verificacion',undefined,200,id)
+  assert.notEqual(cambio.caseRevision,fichaA.caseRevision)
+  assert.equal(cambio.ready,false)
+  assert.deepEqual(cambio.contacts,fichaA.contacts)
+  for(const item of cambio.items){
+    if(['licencia','cedula','seguro','vehiculo','patente','permiso_tire'].includes(item.key)){
+      assert.equal(item.status,'missing')
+      assert.equal(item.revision,undefined)
+    }else assert.deepEqual(item,fichaA.items.find(old=>old.key===item.key))
+  }
+  await admin(approve,await review(),409)
+  await verificarCuenta(provider,admin)
   const second=await review()
   assert.notEqual(second.review_id,first.review_id)
+  await admin(approve,first,409)
   await admin(approve,second)
   assert.equal((await driver(stale)).quotes[0].can_accept,0)
   await driver(stale+'/accept',accept,409)
@@ -109,6 +128,7 @@ test('Piloto · ficha revisada, moto que atiende autos, cambio de vehículo y ve
   assert.deepEqual((await driver(active)).contract,original)
   assert.equal((await provider(active)).job.address,undefined)
   assert.equal((await provider(path,present())).approved,0)
+  await verificarCuenta(provider,admin)
   await admin(approve,await review())
   assert.equal((await driver(waiting)).quotes[0].can_accept,0)
   assert.equal((await provider(path,{...info,available:0})).approved,1)
