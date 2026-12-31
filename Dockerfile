@@ -1,7 +1,7 @@
 FROM node:24-bookworm-slim AS driver
 WORKDIR /app
 COPY package.json ./
-RUN npm install --omit=dev --ignore-scripts --no-audit --no-fund --no-save --package-lock=false pg@8 \
+RUN npm install --omit=dev --ignore-scripts --no-audit --no-fund --no-save --package-lock=false \
     && node --input-type=module -e "import pg from 'pg'; if (typeof pg.Pool !== 'function') process.exit(1)"
 
 FROM node:24-bookworm-slim

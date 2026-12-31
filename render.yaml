@@ -1,12 +1,12 @@
 services:
   - type: web
-    name: dalego-piloto
+    name: dalego-piloto-tucuman
     runtime: node
     plan: free
     region: virginia
     branch: dalego-piloto
     autoDeployTrigger: "off"
-    buildCommand: npm install --ignore-scripts --no-audit --no-fund && npm run check && npm test
+    buildCommand: npm install --ignore-scripts --no-audit --no-fund && env -u DATABASE_URL npm run check && env -u DATABASE_URL npm test
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:
