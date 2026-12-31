@@ -4,7 +4,7 @@ import {documents,statements} from './documentos.mjs'
 
 // Los cambios de texto abren una nueva edición sin modificar constancias previas.
 const snapshot=JSON.stringify({...documents,statements})
-const version='2026-12-28.'+createHash('sha256').update(snapshot).digest('hex').slice(0,16)
+const version='2026-12-31.'+createHash('sha256').update(snapshot).digest('hex').slice(0,16)
 const required='Revisá y aceptá las condiciones de tu cuenta para continuar.'
 const reload='Los documentos cambiaron. Actualizá la página y revisá la nueva versión.'
 const newSession='Cambió la cuenta. Actualizá la página antes de continuar.'

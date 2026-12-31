@@ -80,7 +80,7 @@ export async function bootstrap(db,demo,admin){
     return actors
   })
 }
-function sid(req,cookieName){
+export function sid(req,cookieName){
   const pair=req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))
   const value=pair?.slice(cookieName.length+1)
   return digest(value&&/^[a-f0-9]{64}$/.test(value)?value:'')
@@ -94,9 +94,12 @@ export async function state(db,user,demo){
   const zones=await db.all('SELECT * FROM zones '+(user?.role==='admin'?'':'WHERE active=1 ')+
     'ORDER BY CASE WHEN name=? THEN 0 ELSE 1 END, name',config.zones[0][0])
   const profile=user?.role==='provider'?profileRow(await db.get('SELECT * FROM providers WHERE id=?',user.id)):null
-  const exemptions=user?.role==='driver'?await db.all(`SELECT e.provider_id, u.name AS provider_name FROM exemptions e
-    JOIN users u ON u.id=e.provider_id WHERE driver_id=? AND approved=1`,user.id):[]
-  const needs_dni=user?.role==='driver'&&Boolean(await db.get('SELECT id FROM users WHERE id=? AND dni_hash IS NULL',user.id))
+  const links=user?.role==='driver'?await db.all(`SELECT e.provider_id, p.name AS provider_name,
+    CASE WHEN u.dni_hash IS NULL THEN 1 ELSE 0 END AS missing
+    FROM users u LEFT JOIN exemptions e ON e.driver_id=u.id AND e.approved=1
+    LEFT JOIN users p ON p.id=e.provider_id WHERE u.id=?`,user.id):[]
+  const exemptions=links.filter(row=>row.provider_id).map(({provider_id,provider_name})=>({provider_id,provider_name}))
+  const needs_dni=!!links[0]?.missing
   return {user,demo,needs_dni,services:SERVICES,vehicle_types:VEHICLE_TYPES,transports:TRANSPORTS,settings,zones,profile,exemptions}
 }
 let active=0
@@ -121,6 +124,7 @@ async function account(options){
   }else if(path==='/api/register'){
     if(pilot)invitation=await prepareInvite(db,body,rol,mail)
     else check(['provider','driver'].includes(body.role),'Rol no permitido.',403)
+    if(pilot&&body.role==='driver')check(body.dni==='00000001','Usá el DNI ficticio del piloto.')
     const dniHash=body.role==='driver'?await huellaDni(body.dni):null
     registration=[body.role,str(body.name,2,80,'Nombre'),phone(body.phone),await hash(body.password),dniHash]
   }else if(path==='/api/login'){

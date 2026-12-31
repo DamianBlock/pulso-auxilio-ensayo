@@ -1,12 +1,13 @@
 import {check,str,int,coord,distance,now,id,SERVICES,isLegacyService,VEHICLE_TYPES,TRANSPORTS,flag,phone,profileRow,settingsOf,recordSettings,audit,estadoDocumental} from './util.mjs'
 import {huellaDni,prepararDocumentos} from './identidad.mjs'
+import {actualizarFicha} from './verificacion.mjs'
 
 const max=Number.MAX_SAFE_INTEGER
 const byId=value=>str(value,1,80,'Identificador')
 async function balance(db,provider){
   return int((await db.get('SELECT COALESCE(SUM(amount),0) AS value FROM effective_ledger WHERE provider_id=?',provider)).value,0,max)
 }
-async function updateProfile(db,user,b,trial,pilot){
+async function updateProfile(db,user,b,trial,pilot,documents){
   if(trial)check(!['dni','licencia','patente','cedula','seguro','foto'].some(key=>Object.hasOwn(b,key)),
     'La demo solo admite documentos de ejemplo.')
   const zone=await db.get('SELECT * FROM zones WHERE id=? AND active=1',byId(b.zone_id))
@@ -31,18 +32,15 @@ async function updateProfile(db,user,b,trial,pilot){
     'Indicá el medio que usás para llegar al lugar.')
   check(transport!=='moto'||!b.services.includes('tow'),'Para ofrecer grúa y remolque necesitás otro medio de traslado.')
   const radius=coord(b.radius_km,1,500)
-  const revised=existing && (existing.zone_id!==zone.id || (pilot&&radius>existing.radius_km) || JSON.stringify(JSON.parse(existing.services).sort())!==services ||
+  const revised=existing && (existing.zone_id!==zone.id || ((pilot||documents)&&radius>existing.radius_km) || JSON.stringify(JSON.parse(existing.services).sort())!==services ||
     existing.vehicle_types!==vehicleTypes || existing.transport!==transport || b.documents!==undefined)
   if(revised) check(!await db.get("SELECT id FROM jobs WHERE provider_id=? AND status NOT IN ('completed','cancelled')",user.id),
     'Terminá los trabajos en curso antes de cambiar la ficha o presentar nuevos documentos.',409)
-  let documentation=b.documents===undefined?existing?.documentation:await prepararDocumentos(b.documents,trial,pilot)
+  let documentation=b.documents===undefined?existing?.documentation:await prepararDocumentos(b.documents,trial,pilot||documents?.simulation)
   check(existing?.transport===transport||b.documents!==undefined,'Presentá la documentación para el medio de llegada elegido.')
   check(estadoDocumental(documentation).valid,'Completá o renová los documentos personales y del vehículo.')
-  if(pilot&&(!existing||revised)){
-    // La revisión pertenece a esta ficha exacta. Retirar la elegibilidad de
-    // ofertas anteriores sin modificar sus importes, fechas ni contratos.
-    const {last}=await db.get('SELECT MAX(created_at) AS last FROM quotes WHERE provider_id=?',user.id)
-    documentation=JSON.stringify({...JSON.parse(documentation),review_id:id(),quoted_through:last})
+  if(documents&&(!existing||revised)){
+    documentation=await actualizarFicha(db,user.id,documentation,b.documents!==undefined,services)
   }
   const approved=revised?0:(existing?.approved||0)
   await db.run(`INSERT INTO providers(id,zone_id,lat,lon,radius_km,schedule,services,available,bio,approved,vehicle_types,transport,documentation)
@@ -54,9 +52,9 @@ async function updateProfile(db,user,b,trial,pilot){
     str(b.bio??'',0,400,'Descripción'),approved,vehicleTypes,transport,documentation)
   return {ok:true,approved}
 }
-async function providerApi({db,user,path,method,body:b,trial,pilot}){
+async function providerApi({db,user,path,method,body:b,trial,pilot,documents}){
   check(user.role==='provider','Solo para prestadores.',403)
-  if(path==='/api/profile'&&method==='POST') return updateProfile(db,user,b,trial,pilot)
+  if(path==='/api/profile'&&method==='POST') return updateProfile(db,user,b,trial,pilot,documents)
   if(path==='/api/account'&&method==='GET'){
     // Para el resumen del prestador se usa el importe contratado, incluso si
     // cambió la comisión o si el trabajo estaba exento. No sumar los pagos.
@@ -73,7 +71,7 @@ async function providerApi({db,user,path,method,body:b,trial,pilot}){
   if(path==='/api/exemptions'&&method==='POST'){
     const profile=await db.get('SELECT documentation FROM providers WHERE id=? AND approved=1',user.id)
     check(profile,'Falta aprobar tu ficha.',403)
-    if(pilot)check(estadoDocumental(profile.documentation).valid,'Renová la documentación de prueba para solicitar una acreditación.',403)
+    if(documents)check(estadoDocumental(profile.documentation).valid&&estadoDocumental(profile.documentation).cleared!==false,'Renová la documentación para solicitar una acreditación.',403)
     const driver=await db.get("SELECT id FROM users WHERE role='driver' AND phone=?",phone(b.phone))
     check(driver,'Revisá el celular del conductor registrado.')
     const evidence=str(b.evidence,3,1000,'Acreditación')
@@ -177,9 +175,12 @@ export async function management(ctx){
         check(p,'No se encontró la ficha.',404)
         const docs=estadoDocumental(p.documentation)
         check(docs.valid,'Faltan documentos o hay vencimientos pendientes.',409)
-        if(ctx.pilot){
-          check(docs.example&&b.documents_reviewed===true,'Confirmá la revisión de la ficha y las vigencias simuladas.',409)
-          check(docs.review_id===b.review_id,'La ficha cambió. Actualizá y volvé a revisar los datos.',409)
+        if(ctx.documents){
+          const provider=await db.get("SELECT id,phone,role FROM users WHERE id=? AND role='provider'",b.id)
+          check(provider&&docs.example===ctx.documents.simulation&&b.documents_reviewed===true,'Confirmá la revisión de la ficha y las vigencias.',409)
+          check(!!docs.review_id&&docs.review_id===b.review_id,'La ficha cambió. Actualizá y volvé a revisar los datos.',409)
+          const until=await ctx.documents.authorize(db,provider)
+          await db.run('UPDATE providers SET documentation=? WHERE id=?',JSON.stringify({...JSON.parse(p.documentation),clearance_until:until}),b.id)
         }else check(docs.example||b.documents_reviewed===true,'Confirmá el cotejo personal y del vehículo antes de habilitar la ficha.',409)
       }
       const {changes}=await db.run('UPDATE '+table+' SET approved=? WHERE id=?',flag(b.approved),byId(b.id))
