@@ -56,7 +56,7 @@ function adjuntosPiloto(d){
     ${ejemplo.map(([key,label])=>`<label class="pa-check"><input type="checkbox" required name="example_${key}" value="1">${label.split(' · Vence')[0]}</label>`).join('')}`
 }
 const text=(name,label,attrs='')=>`<label class="pa-field">${label}<input name="doc_${name}" autocomplete="off" required ${attrs||'maxlength="32" minlength="3"'}></label>`
-function camposPersonales(){
+function camposPersonales(verification){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Argentina/Tucuman'}).format(new Date())
   const date='type="date" min="'+today+'"'
   return `<p>Presentá los originales al equipo de DaleGo para que coteje los datos antes de habilitarte. Guardamos las vigencias y una huella de los datos declarados.</p>
@@ -66,20 +66,20 @@ function camposPersonales(){
     <h3>Vehículo que usás para trabajar</h3>
     <div class="pa-grid">${text('patente','Patente','maxlength="10" minlength="6" autocapitalize="characters"')}${text('cedula','N.º de cédula de identificación')}</div>
     <div class="pa-grid">${text('seguro','N.º de póliza de seguro')}${text('seguro_hasta','Vencimiento del seguro',date)}</div>
-    <details><summary>Revisar fotos en este dispositivo</summary>
+    ${verification?'<small>Las fotos se envían desde Documentación después de guardar la ficha.</small>':`<details><summary>Revisar fotos en este dispositivo</summary>
       <p>Opcional. Podés revisar hasta cuatro imágenes de 6 MB cada una. Solo se ven en tu pantalla y no se envían al guardar la ficha.</p>
       <label class="pa-field">Elegir fotos<input type="file" data-id-preview accept="image/jpeg,image/png,image/webp" multiple></label>
       <div class="id-preview" aria-live="polite"></div>
-    </details>`
+    </details>`}`
 }
-export function solicitudDocumentos(p,trial,pilot=false){
+export function solicitudDocumentos(p,trial,pilot=false,verification=false){
   const renovar=p?.documentation?.valid
   return `<section class="id-section"><h2>Documentación del prestador</h2>
     ${estadoDocumentos(p,pilot)}
     ${pilot?'<small>En el piloto solo se usan documentos ficticios.</small>':trial?'<small>Demo sin archivos ni datos personales. Usá los documentos de ejemplo.</small>':''}
     ${renovar?`<label class="pa-check"><input type="checkbox" name="renovar_documentos" value="1"> ${trial||pilot?'Practicar la presentación de documentos':'Actualizar mis documentos'}</label>`:''}
     <fieldset class="id-fields" data-doc-fields ${renovar?'hidden disabled':''}>
-      ${pilot?adjuntosPiloto(p?.documentation):trial?adjuntosDemo():camposPersonales()}
+      ${pilot?adjuntosPiloto(p?.documentation):trial?adjuntosDemo():camposPersonales(verification)}
       <small>Al guardar la documentación, la ficha queda pendiente de revisión. Necesitás una nueva aprobación para recibir pedidos.</small>
     </fieldset>
   </section>`

@@ -1,0 +1,99 @@
+.dg-r-panel {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+  font-variant-numeric: tabular-nums;
+}
+.dg-r-panel [hidden] { display: none !important }
+.dg-r-tools { display: flex; gap: 8px; flex-wrap: wrap }
+.dg-r-tools .btn { padding: 10px 16px }
+.dg-r-line { color: var(--muted); font-size: .9rem; gap: 4px 12px }
+.dg-r-results { min-width: 0; display: grid; gap: 16px }
+.dg-r-results:empty { display: none }
+.dg-r-grid {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+  gap: 16px;
+}
+.dg-r-chart {
+  color: white;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--ink);
+  border-radius: 20px;
+  padding: clamp(17px,2.4vw,26px);
+  gap: 14px;
+}
+.dg-r-chart .flex { gap: 4px 12px }
+.dg-r-chart span,.dg-r-chart p { color: #d8e5f4; font-size: .92rem }
+.dg-r-chart strong {
+  display: block;
+  color: var(--lime);
+  font-size: clamp(2.35rem,4vw,3rem);
+  letter-spacing: -.045em;
+}
+.dg-r-bars { width: 100%; height: 110px; fill: var(--lime) }
+.dg-r-bars path { stroke: #385372; stroke-width: 1; fill: none }
+.dg-r-chart .dg-r-empty {
+  display: grid;
+  align-content: center;
+  min-height: 110px;
+  border-block: 1px dashed #5a728e;
+}
+.dg-r-kpis {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 12px;
+}
+.dg-r-kpis div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  padding: 18px;
+  gap: 9px;
+  background: var(--paper);
+}
+.dg-r-kpis dt { font-weight: 650; font-size: .96rem }
+.dg-r-kpis dd:first-of-type { font-size: clamp(1.3rem,2.3vw,1.85rem); font-weight: 750; line-height: 1.12; letter-spacing: -.035em }
+.dg-r-kpis dd:last-child { color: var(--muted); font-size: .88rem; line-height: 1.38 }
+.dg-r-kpis div:first-child { background: #edf7f0; border-color: #c7e5d1; color: #164f38 }
+.dg-r-detail p { margin: 6px 0 16px }
+.dg-r-alert { color: #9f3621; font-weight: 650 }
+.dg-r-detail dl { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 14px }
+.dg-r-detail dl div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.dg-r-detail dt { color: var(--muted); font-size: .93rem }
+.dg-r-detail dd { font-size: 1.5rem; font-weight: 700 }
+.dg-r-how.card { padding-block: 8px }
+.dg-r-how summary { min-height: 44px; padding-block: 10px }
+.dg-r-how p { margin: 6px 0 13px; max-width: 88ch; font-size: .93rem }
+@media (max-width: 930px) {
+  .dg-r-grid { grid-template-columns: minmax(0,1fr) }
+  .dg-r-detail dl { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}
+@media (max-width: 550px) {
+  .dg-r-panel,.dg-r-grid,.dg-r-results { gap: 12px }
+  .dg-r-tools { width: 100% }
+  .dg-r-tools .btn { flex: 1; padding-inline: 6px }
+  .dg-r-kpis { gap: 9px }
+  .dg-r-kpis div { padding: 13px }
+  .dg-r-kpis dt { font-size: .92rem }
+  .dg-r-detail.card { padding: 16px }
+  .dg-r-detail dl { display: block }
+  .dg-r-detail dl div { flex-direction: row; gap: 14px; align-items: center; padding-block: 10px }
+  .dg-r-detail dd { font-size: 1.15rem }
+}
+@media (max-width: 350px) {
+  .dg-r-kpis { grid-template-columns: minmax(0,1fr) }
+}

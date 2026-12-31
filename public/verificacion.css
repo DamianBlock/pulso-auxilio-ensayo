@@ -1,0 +1,58 @@
+/* Las fotos y los códigos quedan dentro de la vista de la cuenta. */
+.dg-doc-alert{display:flex;align-items:center;flex-wrap:wrap;gap:10px;background:#e6f4eb;border:1px solid #badcc8;border-radius:16px;margin:0 auto 16px;padding:14px 16px;color:#1b5438;text-decoration:none;max-width:1080px;font-size:.94rem}
+.dg-doc-alert span{flex:1 1 180px}
+.dg-doc-alert strong{margin-left:auto}
+.dg-doc-alert.dg-doc-warning{color:#713807;background:#fff5e1;border-color:#edce92}
+.dg-doc-alert:focus-visible{outline:3px solid #3272ba}
+.dv,.dv-box,.dv-contact,.dv-title,.dv form,.dv-inspect,.dv-filters,.dv-pair,.dv [data-review]{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start
+}
+.dv{max-width:940px;margin:0 auto;gap:18px;padding-bottom:64px}
+.dv [hidden],.dv .dv-error:empty,.dv [data-review]:empty{display:none!important}
+.dv [aria-busy=true],.dv[aria-busy=true] button,.dv[aria-busy=true] .dv-select{cursor:wait;opacity:.7}
+.dv [aria-busy=true] button,.dv[aria-busy=true] button,.dv[aria-busy=true] .dv-select{pointer-events:none}
+.dv-banner,.dv-row,.dv-chips,.dv-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.dv-banner,.dv-row{justify-content:space-between}
+.dv-banner{background:var(--ink);color:white;border-radius:22px;padding:clamp(20px,4vw,32px);gap:18px}
+.dv-banner span{display:flex;gap:8px;align-items:center;font-size:.92rem;color:var(--lime);font-weight:700;margin-bottom:8px}
+.dv-banner strong{background:var(--lime);color:var(--ink);padding:10px 14px;border-radius:12px;font-size:.94rem}
+.dv-row p{flex:1 1 340px;font-size:.95rem}
+.dv-box{border:1px solid var(--line);background:var(--paper);border-radius:20px;padding:clamp(14px,3vw,24px)}
+.dv-contact{padding:14px;background:var(--page);border-radius:15px}
+.dv-contact h3{font-size:1rem}
+.dv .btn{min-height:44px}
+.dv progress{width:100%;height:10px;border:0;border-radius:9px;background:#e9eff1;accent-color:var(--green);overflow:hidden}
+.dv progress::-webkit-progress-bar{background:#e9eff1}
+.dv progress::-webkit-progress-value{background:var(--green);border-radius:9px}
+.dv .dv-warning,.dv .dv-error,.dv-info{padding:10px 12px;border-radius:10px;color:#794400;background:#fff3d9;font-weight:600;font-size:.88rem}
+.dv .dv-error{color:#962c23;background:#ffedeb}
+.dv .dv-info{color:#204565;background:#e6f1f9}
+.dv .dv-danger{color:#992e25}
+.dv-state{display:inline-flex;align-items:center;justify-content:center;border-radius:20px;background:#edf0f3;color:#4f5a6c;padding:5px 10px;font-size:.81rem;font-weight:700}
+.dv-state.pending{background:#e8f0ff;color:#264996}
+.dv-state.approved{background:#e0f6df;color:#225a33}
+.dv-state:is(.rejected,.expired){background:#ffebe6;color:#973128}
+.dv .dv-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;list-style:none;padding:14px 0}
+.dv .dv-line::-webkit-details-marker{display:none}
+.dv-title{flex:1 1 100%;gap:5px}
+.dv-title strong{font-size:1.03rem}
+.dv-title small{font-weight:500}
+.dv .dv-open{display:inline-flex;align-items:center;gap:5px;font-size:.9rem;color:var(--green);padding:4px}
+.dv details[open]>.dv-line .dv-open svg,.dv .dv-person[open]>.dv-line>svg{transform:rotate(180deg)}
+.dv-box>.dv-document,.dv-person,.dv-person>.dv-document,.dv-person>div.dv-line{border-top:1px solid var(--line)}
+.dv-person[open]{padding:0 clamp(10px,2vw,22px) 14px;border:1px solid #c2ced9;border-radius:16px;background:#f8fafb}
+.dv-person>.dv-chips{margin-bottom:14px}
+.dv-document>form,.dv-inspect{background:#f3f6f8;border-radius:13px;padding:clamp(10px,2vw,18px);margin:0 0 8px}
+.dv-check{display:flex;align-items:flex-start;gap:10px}
+.dv-check input{flex:none;margin:2px 0}
+.dv-select{position:relative;overflow:hidden;flex:1 1 135px}
+.dv-select:focus-within{outline:3px solid #2371dc;outline-offset:3px}
+.dv-select input{position:absolute;inset:0;opacity:0;cursor:pointer;height:100%;width:100%}
+.dv img{display:block;max-width:100%;max-height:65vh;object-fit:contain;margin:8px auto;border-radius:9px}
+.dv [data-decision] details .btn{margin-top:12px}
+@media(min-width:650px){
+  .dv .dv-title{flex-basis:220px}
+  .dv-filters,.dv-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dv [data-review] .dv-pair:has(>:only-child){grid-template-columns:minmax(0,1fr)}
+  .dv-document .dv-line{gap:20px}
+}
