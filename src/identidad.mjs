@@ -2,8 +2,8 @@ import {randomBytes, scrypt} from 'node:crypto'
 import {promisify} from 'node:util'
 import {check,vigente} from './util.mjs'
 
-// El piloto registra declaraciones y vigencias. Los originales se cotejan
-// fuera de la aplicación. No se guardan números en claro ni fotografías.
+// Esta ficha guarda huellas y vigencias. Los adjuntos para cotejo se gestionan
+// por separado en verificacion.mjs y son siempre ficticios en el piloto.
 const derive=promisify(scrypt)
 async function huella(value){
   const salt=randomBytes(16).toString('hex')

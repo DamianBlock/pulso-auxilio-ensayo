@@ -79,10 +79,11 @@ export function vigente(value){
 // y estado al titular y a administración, nunca la huella de la presentación.
 export function estadoDocumental(stored){
   if(!stored)return {valid:false,submitted:false}
-  const {example,fingerprint,licencia_hasta,seguro_hasta,vehiculo_ejemplo,review_id,quoted_through}=JSON.parse(stored)
+  const {example,fingerprint,licencia_hasta,seguro_hasta,vehiculo_ejemplo,review_id,quoted_through,clearance_until}=JSON.parse(stored)
   const submitted=example===true||/^[0-9a-f]{32}:[0-9a-f]{64}$/.test(fingerprint)
   const valid=submitted&&vigente(licencia_hasta)&&vigente(seguro_hasta)
   return {submitted,valid,example:example===true,licencia_hasta,seguro_hasta,
+    ...(clearance_until?{cleared:vigente(clearance_until)}:{}),
     ...(example===true&&['A','B'].includes(vehiculo_ejemplo)?{vehiculo_ejemplo}:{}),
     ...(review_id?{review_id}:{}),...(quoted_through?{quoted_through}:{})}
 }

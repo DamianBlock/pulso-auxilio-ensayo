@@ -1,12 +1,27 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { distance } from './util.mjs';
 
 // PostgreSQL and SQLite use the same keys, amounts and date representations.
-const migrations = ['001', '002', '003', '004', '005', '006', '007', '008', '009', '010', '011'];
+const migrations = ['001', '002', '003', '004', '005', '006', '007', '008', '009', '010', '011', '012', '013'];
 const script = name => readFileSync(new URL('../db/' + name + '.sql', import.meta.url), 'utf8');
+
+// Solo durante el relevo 011 → 013. El propietario prepara el DDL aditivo y
+// deja la huella de los scripts en la misma transacción. La versión previa
+// aún puede reiniciar hasta que se confirme el relevo. El rol de la app no
+// escribe el historial de migraciones ni puede cambiar el comentario.
+export function marcaPreparacion(){
+  const sql=['012','012-postgis','013','013-postgis'].map(name=>script(name).replaceAll('\r\n','\n').trim()).join('\n')
+  return 'dalego:011-013:'+createHash('sha256').update(sql).digest('hex')
+}
+export async function esquemaPreparado(tx,applied){
+  if(tx.dialect!=='postgres'||applied.length!==11||applied.at(-1)!=='011'||migrations.at(-1)!=='013')return false
+  const row=await tx.get("SELECT obj_description(to_regclass('public.verification_scope'),'pg_class') AS marker")
+  return row?.marker===marcaPreparacion()
+}
 
 async function migrate(tx, exec) {
   // A pre-migrated PG database can run with a DML-only application role.
@@ -15,6 +30,7 @@ async function migrate(tx, exec) {
   }
   const applied = (await tx.all('SELECT version FROM schema_versions ORDER BY version')).map(r => r.version);
   if (applied.some((v, i) => migrations[i] !== v)) throw new Error('Versión de base incompatible');
+  if (await esquemaPreparado(tx,applied)) return;
   for (const version of migrations.slice(applied.length)) {
     const sql = script(version);
     if (tx.dialect === 'postgres') {

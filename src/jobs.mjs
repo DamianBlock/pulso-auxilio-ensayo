@@ -18,7 +18,7 @@ async function profileFor(db, providerId) {
 
 function matches(job, profile) {
   return job.status === 'open' && job.zone_active && profile?.zone_active &&
-    profile.approved && profile.documentation?.valid && profile.available && profile.services.includes(job.service) &&
+    profile.approved && profile.documentation?.valid && profile.documentation.cleared!==false && profile.available && profile.services.includes(job.service) &&
     profile.vehicle_types.includes(job.vehicle_type==='unspecified'?'car':job.vehicle_type) &&
     !(job.service==='tow' && profile.transport==='moto') &&
     (!job.personal_provider_id || (job.personal_approved && job.personal_provider_id === profile.id)) &&
@@ -32,6 +32,41 @@ async function canOffer(db, job, providerId, knownProfile) {
 
 function visibleInArea(job, profile) {
   return matches(job, profile) && distance(profile.lat, profile.lon, job.lat, job.lon) <= profile.radius_km
+}
+
+// Solo se distribuye una señal para volver a leer. Se consulta el estado
+// confirmado y se aplican las mismas reglas que en la lista de pedidos.
+export async function destinatarios(db, change, connected, subscribers) {
+  const job = await db.get(selectJobs + ' WHERE j.id = ?', change.actor, change.id)
+  const live = new Set(), push = new Set()
+  if (!job) return {live,push}
+  const add = (id, alert = true) => {
+    if (connected.has(id)) live.add(id)
+    if (alert && id !== change.actor) push.add(id)
+  }
+  add(job.driver_id)
+  if (job.provider_id && await db.get('SELECT id FROM providers WHERE id=? AND approved=1',job.provider_id)) {
+    add(job.provider_id)
+  }
+  // Al asignar o cancelar se retira el aviso de la lista de candidatos
+  // anteriores sin mandarles push sobre la actividad de los participantes.
+  const opening = change.action === 'created' && job.status === 'open'
+  const removing = change.action === 'accept' ||
+    (change.action === 'status' && job.status === 'cancelled' && !job.provider_id)
+  if (opening || removing) {
+    const candidates = [...new Set([...connected, ...(opening ? subscribers : [])])]
+    const visible = {...job,status:'open'}
+    for (let i=0; i<candidates.length; i+=400) {
+      const ids = candidates.slice(i,i+400)
+      const rows = await db.all(`SELECT p.*,z.active AS zone_active FROM providers p
+        JOIN zones z ON z.id=p.zone_id WHERE p.approved=1 AND p.available=1
+        AND p.id IN (${ids.map(()=>'?').join(',')})`,...ids)
+      for (const row of rows) {
+        if (visibleInArea(visible,profileRow(row))) add(row.id,opening)
+      }
+    }
+  }
+  return {live,push}
 }
 
 // La ficha puede cambiar de vehículo sin cambiar el medio de llegada.
@@ -129,9 +164,16 @@ async function list(db, user, profile) {
     args.push(user.id)
   } else if (user.role === 'provider') {
     if (!profile?.approved) return { jobs: [] }
-    where = ` WHERE j.provider_id = ? OR (j.status = 'open' AND
-      (j.personal_provider_id IS NULL OR j.personal_provider_id = ?))`
-    args.push(user.id, user.id)
+    where = ' WHERE j.provider_id = ?'
+    args.push(user.id)
+    // Un grado de latitud supera los 110 km. El margen solo descarta
+    // candidatos imposibles. visibleInArea sigue decidiendo la cobertura.
+    if (profile.available && profile.documentation?.valid && profile.documentation.cleared!==false && profile.zone_active && profile.services.length) {
+      const delta = profile.radius_km / 110 + 0.001
+      where += ` OR (j.status = 'open' AND j.service IN (${profile.services.map(()=>'?').join(',')})
+        AND j.lat BETWEEN ? AND ? AND (j.personal_provider_id IS NULL OR j.personal_provider_id = ?))`
+      args.push(...profile.services, profile.lat - delta, profile.lat + delta, user.id)
+    }
   } else {
     requirePermission(user.role === 'admin')
   }
