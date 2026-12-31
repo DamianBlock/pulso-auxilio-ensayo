@@ -1,0 +1,1 @@
+-- Las tablas de verificación y sus índices son comunes a los dos motores.
