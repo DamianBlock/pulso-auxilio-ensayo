@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
 import {start} from '../src/server.mjs'
 import {inProcess} from './support/http.mjs'
+import {verificarCuenta} from './support/verificacion.mjs'
 
 const publicOrigin='https://taller.invalid'
 const path='/api/taller'
@@ -130,6 +131,7 @@ test('Tarjeta · optativa y revocable, consultas de cliente por QR, sin filtrar 
   const documents={example:true,vehiculo_ejemplo:'B',licencia_hasta:'2099-12-31',seguro_hasta:'2099-01-01'}
   await shop('/api/profile',{zone_id:zone.id,lat:zone.lat,lon:zone.lon,radius_km:10,schedule:'Prueba',
     available:1,services:['tire'],vehicle_types:['car'],transport:'moto',documents})
+  await verificarCuenta(shop,admin)
   const {providers:[p]}=await admin('/api/admin')
   const publish=send({...card,revision:1})
   await shop(path,publish,409)

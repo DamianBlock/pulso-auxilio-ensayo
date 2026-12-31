@@ -4,6 +4,7 @@ import { randomBytes, randomUUID, scryptSync } from 'node:crypto'
 import { start } from '../src/server.mjs'
 import { ejemploDocumental } from '../src/identidad.mjs'
 import { inProcess, offer, requestBody } from './support/http.mjs'
+import { verificarCuenta, renovarFicha } from './support/verificacion.mjs'
 
 const publicOrigin = 'https://prueba.invalid'
 
@@ -11,11 +12,13 @@ const publicOrigin = 'https://prueba.invalid'
 // solicitudes de esta prueba viajan por streams internos, sin abrir puertos.
 function celular(app, tipo) {
   const jar = new Map()
-  return async (path, data, expected = 200) => {
+  return async (path, data, expected = 200, cuenta) => {
     const headers = {
       Host: new URL(publicOrigin).host, Origin: publicOrigin,
-      'Content-Type': 'application/json', 'X-DaleGo-App': tipo
+      'Content-Type': 'application/json'
     }
+    if (tipo) headers['X-DaleGo-App'] = tipo
+    if (cuenta) headers['X-DaleGo-Cuenta'] = cuenta
     if (jar.size) headers.Cookie = [...jar.values()].join('; ')
     const response = await inProcess(app.server, new URL(path, 'http://127.0.0.1'), {
       method: data === undefined ? 'GET' : 'POST', headers,
@@ -28,7 +31,7 @@ function celular(app, tipo) {
     for (const cookie of cookies) {
       const pair = cookie.split(';', 1)[0]
       const [name, value] = pair.split('=')
-      assert.equal(name, '__Host-dg-' + tipo)
+      assert.equal(name, tipo ? '__Host-dg-' + tipo : 'sid')
       assert.match(cookie, /; Secure(?:;|$)/i)
       assert.match(cookie, /; HttpOnly(?:;|$)/i)
       assert.match(cookie, /; SameSite=Strict(?:;|$)/i)
@@ -100,6 +103,13 @@ test('Piloto comparte pedido, presupuesto, contrato y cierre entre dos celulares
   assert.equal((await conductor('/api/state')).profile.transport, 'moto')
   await cliente('/api/admin/consultas', undefined, 403)
   await conductor('/api/admin/consultas', undefined, 403)
+
+  const admin = celular(app)
+  const titular = await cuenta(app.db, 'admin', '+5493810000203')
+  const { user } = await admin('/api/login', titular)
+  await admin('/api/pilot/consent', { ...general, expected_user_id: user.id })
+  await verificarCuenta(cliente, admin)
+  await renovarFicha(conductor, admin)
 
   const solicitud = requestBody(zone, {
     service: 'maintenance', vehicle_type: 'moto', vehicle: 'Moto de prueba',

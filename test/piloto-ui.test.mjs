@@ -199,8 +199,72 @@ test('el navegador de Conductor espera la cuenta y avisa sin interrumpir edicion
   assert.equal(main.html,previo)
   assert.match(toast.textContent,/nuevo pedido/)
   assert.ok(llamadas.every(([path,rol])=>rol==='conductor'&&path!=='/api/demo'))
+  const duranteEdicion=llamadas.length
+  eventos.focusout()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(llamadas.length,duranteEdicion)
+  borrador=false
+  eventos.focusout()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(llamadas.slice(duranteEdicion).map(([ruta])=>ruta),['/api/state','/api/jobs'])
+  eventos.toggle()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(llamadas.length,duranteEdicion+2)
   document.hidden=true
   const total=llamadas.length
   await actualizar()
   assert.equal(llamadas.length,total)
+})
+
+test('Conductor vuelve a leer una sola vez si hay señales durante una lectura o una acción lenta',async t=>{
+  const location={pathname:'/conductor/',hash:'#jobs',protocol:'https:',host:'piloto.invalid'}
+  const eventos={},on=(nombre,funcion)=>{eventos[nombre]=funcion}
+  const turno=()=>new Promise(resolve=>setImmediate(resolve))
+  const main={querySelector:()=>null},modal={open:false,addEventListener:on,close(){}}
+  const nodes={'#main':main,'#head':{},'#modal':modal,'#toast':{classList:{add(){},remove(){}}}}
+  const document={querySelector:s=>nodes[s],addEventListener:on,body:{append(){}}}
+  const window={location,addEventListener:on,navigator:{}}
+  const profile={approved:1,available:1,zone_id:'v',transport:'moto',radius_km:10}
+  let canal,agrupada,lecturas=0,bloqueo
+  class WebSocket{
+    constructor(){canal=this;this.readyState=1}
+    close(){this.readyState=3}
+  }
+  const fetch=async path=>{
+    if(path==='/api/state')return Response.json({...base,user:prestador,profile,settings:tarifas,legal:{...legal,pending:false}})
+    assert.equal(path,'/api/jobs')
+    const respuesta=Response.json({jobs:[{...servicio,description:'Cambio '+(++lecturas),created_at:'2026-12-30T00:00:00Z'}]})
+    if(bloqueo)await bloqueo.promise
+    return respuesta
+  }
+  const setTimeout=(fn,ms)=>{if(ms===200)agrupada=fn}
+  for(const [key,value] of Object.entries({document,window,location,fetch,WebSocket,setTimeout,setInterval:()=>{}})){
+    const previo=Object.getOwnPropertyDescriptor(globalThis,key)
+    Object.defineProperty(globalThis,key,{configurable:true,writable:true,value})
+    t.after(()=>previo?Object.defineProperty(globalThis,key,previo):delete globalThis[key])
+  }
+  await import('../public/app.js?piloto-senales')
+  await turno()
+  assert.match(main.innerHTML,/Cambio 1/)
+  function senal(){
+    canal.onmessage({data:'refresh'})
+    const cb=agrupada
+    agrupada=undefined
+    cb()
+  }
+  for(const manual of [false,true]){
+    const inicio=lecturas
+    bloqueo=Promise.withResolvers()
+    if(manual)eventos.click({target:{closest:()=>({dataset:{act:'refresh'},matches:()=>false})}})
+    else senal()
+    await turno()
+    senal()
+    senal()
+    assert.equal(lecturas,inicio+1)
+    bloqueo.resolve()
+    bloqueo=null
+    await turno()
+    assert.equal(lecturas,inicio+2)
+    assert.ok(main.innerHTML.includes('Cambio '+lecturas))
+  }
 })
