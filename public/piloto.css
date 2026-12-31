@@ -1,4 +1,9 @@
 @import url("./mapa-captacion.css");
+@import url("./rendimiento.css");
+.piloto #avisos-push [hidden],.piloto #avisos-local[hidden]{display:none!important}
+.piloto #avisos-push,.piloto #avisos-local{border-top:1px solid var(--line);padding-top:15px;gap:10px}
+.piloto #avisos-push details{font-size:.9rem;color:var(--text)}
+.piloto #avisos-push details p{margin-top:8px}
 /* Pantallas exclusivas del piloto privado. Las fotos quedan sin filtros. */
 .piloto main{padding-top:22px}
 .piloto .btn,.piloto .link,.piloto .back,.piloto .jump-map{min-height:44px}

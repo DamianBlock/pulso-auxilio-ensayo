@@ -77,7 +77,7 @@ export function acuerdosPiloto(fields,provider,version,settingsAt){
   if(provider)legal.settings_at=settingsAt
   return legal
 }
-export function accesoPiloto({modo,tipoApp,api,signedIn,dialog,state,toast,esc,money,modal}){
+export function accesoPiloto({modo,tipoApp,api,signedIn,dialog,state,toast,esc,money,modal,onLinked}){
   const role=roles[tipoApp]||'admin'
   const signup=modo==='register',login=modo==='login',invite=modo==='invitar'
   const byMail=modo==='recuperar'&&state.pilotMail
@@ -132,7 +132,7 @@ export function accesoPiloto({modo,tipoApp,api,signedIn,dialog,state,toast,esc,m
       signup||reset?'<button type="button" class="link" data-act="login">Volver al ingreso</button>':''}
     </form>`)
   const form=modal.querySelector('[data-pilot-auth]')
-  const cambiar=modo=>accesoPiloto({modo,tipoApp,api,signedIn,dialog,state,toast,esc,money,modal})
+  const cambiar=modo=>accesoPiloto({modo,tipoApp,api,signedIn,dialog,state,toast,esc,money,modal,onLinked})
   form.querySelector('[data-recover]')?.addEventListener('click',()=>cambiar('recuperar'))
   form.querySelector('[data-respaldo]')?.addEventListener('click',()=>cambiar('respaldo'))
   const paso=form.querySelector('[data-paso]')
@@ -214,6 +214,7 @@ export function accesoPiloto({modo,tipoApp,api,signedIn,dialog,state,toast,esc,m
         state.pilotVerified=true
         modal.close()
         toast('Correo verificado. Ya podés recuperar tu contraseña por correo.')
+        await onLinked?.()
       }else if(result.invitation||result.recovery)showCode(result,body.role)
       else await signedIn(result.user)
     }catch(error){toast(error.message)}

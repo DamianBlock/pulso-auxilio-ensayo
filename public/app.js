@@ -1,4 +1,6 @@
 import {icon,serviceBike} from './icons.js'
+import {crearEnVivo} from './en-vivo.js'
+import {conectarAvisosPush} from './avisos-push.js'
 import {descargarPresupuesto,descargarPresupuestoPropio} from './presupuesto.js'
 import {rightsButton,rightsHtml,cents} from './revision-piloto.js'
 import {conectarClaves,ocultarClaves} from './mostrar-clave.js'
@@ -23,7 +25,7 @@ const main=$('#main'), modal=$('#modal')
 const tabs={
   driver:{home:'Pedir auxilio',history:'Mis pedidos'},
   provider:{jobs:'Pedidos',profile:'Mi ficha',account:'Mi cuenta'},
-  admin:{overview:'Resumen',...(gestion?{captacion:'Captación'}:{}),consultas:'Consultas',providers:'Prestadores',ledger:'Comisiones',rules:'Reglas',zones:'Cobertura',incidents:'Incidencias'}
+  admin:{overview:'Resumen',...(gestion?{captacion:'Captación',rendimiento:'Rendimiento'}:{}),consultas:'Consultas',providers:'Prestadores',ledger:'Comisiones',rules:'Reglas',zones:'Cobertura',incidents:'Incidencias'}
 }
 const names={driver:'Cliente',provider:'Prestador',admin:'Administración'}
 const demos={driver:'Inés · Cliente',provider:'Auxilio del Cerro · Prestador',second:'Taller Norte · Prestador en moto',crane:'Grúas del Valle · Prestador',admin:'Equipo DaleGo · Administración'}
@@ -59,7 +61,12 @@ function money(v){
 }
 const status=k=>`<span class="badge ${k==='cancelled'?'grey':''}">${esc(labels[k])}</span>`
 let state,zoneId,draft,notify,rev=0,lastResult='',lastStatus,inFlight=false
-let timer,syncing=false,anterior,avisosActivos=false
+let timer,cargando=false,anterior,avisosActivos=false
+let lecturaPendiente=false,vistaPendiente=false
+const vivo=crearEnVivo(actualizarSiVisible)
+function sincronizarCanal(){
+  vivo.sync(tipoApp,state?.pilot&&!state.legal?.pending&&!document.hidden&&state.user?.id)
+}
 let ubicacion
 const activeZone=()=>state.zones.find(z=>z.id===zoneId)||state.zones[0]
 const route=()=>location.hash.slice(1)
@@ -89,12 +96,13 @@ function dialog(title,body){
 async function api(path,body){
   if(sitioPublico&&(path!=='/api/state'||body!==undefined))throw Error('Abrí la aplicación de tu perfil.')
   const headers=tipoApp?{'X-DaleGo-App':tipoApp}:{}
-  if(state?.user?.id&&(path==='/api/taller'||body!==undefined&&path.startsWith('/api/tarjetas/')))
+  if(state?.user?.id&&(path.startsWith('/api/verificacion')||path==='/api/taller'||body!==undefined&&path.startsWith('/api/tarjetas/')))
     headers['X-DaleGo-Cuenta']=state.user.id
   const r=await fetch(path,body===undefined?{cache:'no-store',credentials:sitioPublico?'omit':'same-origin',headers}:{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)})
   const data=await r.json()
   if(!r.ok){
     if(r.status===401&&state?.user){
+      vivo.sync()
       state.user=null
       draft=null
       go('home')
@@ -117,7 +125,8 @@ function header(tab,job){
   }
   const u=state.pilot&&state.legal?.pending?null:state.user
   const active=tab==='job'?(role()==='driver'?'history':defaultTab()):tab
-  const nav=state.pilot&&!u?'':Object.entries(tabs[role()]).map(([k,title])=>`<a href="#${k}" ${active===k?'aria-current="page"':''}>${title}</a>`).join('')
+  const links=u&&state.verification?{...tabs[role()],documentacion:'Documentación'}:tabs[role()]
+  const nav=state.pilot&&!u?'':Object.entries(links).map(([k,title])=>`<a href="#${k}" ${active===k?'aria-current="page"':''}>${title}</a>`).join('')
   $('#head').innerHTML=`<div class="wrap bar">
     <a class="brand" href="#${defaultTab()}"><img src="/mark.svg" width="39" height="39" alt=""><b>DaleGo${state.pilot?' Piloto':''}</b></a>
     ${nav?'<nav aria-label="Secciones">'+nav+'</nav>':''}
@@ -133,6 +142,20 @@ function history(jobs){
   return `<div class="stack"><div class="flex"><h1>Mis pedidos</h1><button class="btn secondary" data-act="refresh">${icon('refresh',17)} Actualizar</button></div>${jobs.length?jobs.map(row).join(''):
     `<section class="card stack"><h2>Tu primer pedido</h2><p>Acá vas a comparar presupuestos y seguir la asistencia que elijas.</p>
     <div><${state.user?'a href="#home"':'button data-act="login"'} class="btn">${state.user?'Pedir auxilio':'Ingresar a mi cuenta'}</${state.user?'a':'button'}></div></section>`}</div>`
+}
+function avisoDocumentos(tab){
+  const v=state.verification
+  if(!state.user||!v||tab==='documentacion')return ''
+  const admin=role()==='admin'
+  const upcoming=v.alerts?.slice().sort((a,b)=>a.days-b.days)[0]
+  const message=admin?(v.pending?'Documentos en revisión · '+v.pending:'Revisión documental'):
+    upcoming?upcoming.label+(upcoming.days<0?' · Vencido':upcoming.days===0?' · Vence hoy':upcoming.days===1?' · Vence mañana':' · Vence en '+upcoming.days+' días'):
+    v.rejected?'Documentos para corregir · '+v.rejected:
+    v.ready?'':v.profileRequired?'Completá tu ficha y verificá tu cuenta':
+    role()==='driver'?'Verificá tu cuenta para pedir auxilio':'Verificá tu cuenta para recibir pedidos'
+  if(!message||admin&&!['providers','overview'].includes(tab))return ''
+  return `<a class="dg-doc-alert${upcoming||v.rejected?' dg-doc-warning':''}" href="#documentacion">
+    ${icon('shield',20)}<span>${esc(message)}</span><strong>${admin?'Revisar':'Documentación'} ›</strong></a>`
 }
 function row(j){
   return `<a class="card jobrow" href="#job/${esc(j.id)}"><div class="tile">${icon(j.service,26)}</div>
@@ -292,7 +315,7 @@ function renderDemo(){
    <div class="stack small">${disponibles.map(([key,name])=>`<button data-as="${key}" class="btn secondary">${name} ${icon('arrow',17)}</button>`).join('')}</div>${state.trial&&!tipoApp?documentosDemo():''}`)
 }
 function login(kind='login',join=false){
-  if(state.pilot)return accesoPiloto({modo:kind,tipoApp,join:tipoApp?tipoApp==='conductor':join,api,signedIn,dialog,state,toast,esc,money,modal})
+  if(state.pilot)return accesoPiloto({modo:kind,tipoApp,join:tipoApp?tipoApp==='conductor':join,api,signedIn,dialog,state,toast,esc,money,modal,onLinked:()=>refresh()})
   if(state.trial)return renderDemo()
   const signup=kind==='register',terms=state.settings
   const provider=join?`<p class="notice">${terms.registration_cents||terms.monthly_cents?'Alta '+money(terms.registration_cents)+' · Mensualidad '+money(terms.monthly_cents)+' · Coordinación manual.':'Registro gratis y sin mensualidad.'}
@@ -311,6 +334,10 @@ function login(kind='login',join=false){
 function confirmRequest(){
   if(!draft)return
   if(!state.user) return login('register')
+  if(state.verification&&!state.verification.ready){
+    toast('Verificá tus contactos y documentos antes de pedir auxilio.')
+    return go('documentacion')
+  }
   if(!state.trial&&state.needs_dni&&!$('#request')?.elements?.dni?.value){
     $('#request')?.elements?.dni?.focus()
     return toast('Completá tu DNI antes de revisar el pedido.')
@@ -333,7 +360,8 @@ function confirmRequest(){
 }
 async function signedIn(user){
   modal.close()
-  if(state.pilot&&gestion&&user.role==='admin'&&route()==='captacion')return refresh()
+  if(route()==='documentacion')return refresh()
+  if(state.pilot&&gestion&&user.role==='admin'&&['captacion','rendimiento'].includes(route()))return refresh()
   if(state.pilot&&tipoApp==='conductor'&&user.role==='provider'&&/^taller(\/|$)/.test(route()))return refresh()
   if(state.pilot&&tipoApp==='cliente'&&user.role==='driver'&&tarjetaPendiente){
     const back=tarjetaPendiente
@@ -380,12 +408,23 @@ export function novedadPiloto(prev,next){
 }
 function opcionesAvisos(){
   const admitido=globalThis.Notification?.requestPermission&&navigator.serviceWorker?.getRegistration
-  dialog('Avisos del piloto',`<div class="stack"><p>Las novedades aparecen en la app mientras tengas abierta la lista de pedidos o el detalle de uno. La pantalla se actualiza cada 6 segundos, sin borrar lo que estés escribiendo.</p>
+  dialog('Avisos del piloto',`<div class="stack"><p>${vivo.conectado?'Conexión en vivo activa.':'Consulta automática cada 6 segundos.'} La lista y el detalle se actualizan sin borrar lo que estés escribiendo.</p>
+    <section class="stack" id="avisos-push"><h3>Con la app cerrada</h3><small role="status">Consultando disponibilidad…</small>
+      <details><summary>Qué datos se usan</summary><p>Si los activás, DaleGo asocia a tu sesión una dirección de entrega y las claves de notificación del navegador. El servicio de mensajería de tu dispositivo recibe el aviso cifrado. No incluye tu dirección ni datos del pedido. Al desactivar los avisos o cerrar sesión, DaleGo quita la asociación. El permiso del navegador se administra aparte.</p></details>
+      <button class="btn" type="button" hidden>Activar avisos en este dispositivo</button></section>
+    <section class="stack" id="avisos-local"><h3>Con la app abierta</h3>
     ${!admitido?'<small>Este navegador admite avisos dentro de la app.</small>':
       Notification.permission==='denied'?'<small>El navegador bloqueó los avisos del sistema. Podés habilitarlos en los permisos del sitio.</small>':
       `<p>También podés recibir un aviso del sistema durante esta sesión mientras la app esté en primer plano.</p>
        <button class="btn" data-act="activar-avisos">${avisosActivos?'Desactivar':'Activar'} avisos del sistema</button>`}
-    </div>`)
+    </section></div>`)
+  void conectarAvisosPush(modal.querySelector('#avisos-push'),{
+    api,cuenta:state.user.id,vigente:()=>state.user?.id,
+    cambio:activo=>{
+      if(activo)avisosActivos=false
+      modal.querySelector('#avisos-local').hidden=activo
+    }
+  })
 }
 async function cambiarAvisos(){
   if(avisosActivos)avisosActivos=false
@@ -410,16 +449,36 @@ async function avisar(texto){
     await registro.showNotification('DaleGo Piloto',{body:texto,tag:'piloto-'+tipoApp,icon:'/icon-192.png',data:{app:tipoApp}})
   }catch{avisosActivos=false}
 }
-async function actualizarSiVisible(){
-  if(!state?.user||document.hidden||inFlight||syncing)return
+async function actualizarSiVisible(aviso=false){
+  if(!state?.user||document.hidden)return
   const page=route()||defaultTab()
   const listado=['history','jobs','home','overview'].includes(page)
-  if(!page.startsWith('job/')&&(!listado||!state.pilot&&editing()))return
-  syncing=true
-  try{await refresh(true)}finally{syncing=false}
+  if(!page.startsWith('job/')&&(!listado||!state.pilot&&editing())){
+    if(aviso&&state.pilot)toast('Hay novedades. Revisá tus pedidos.')
+    return
+  }
+  if(inFlight||cargando){
+    // Una señal posterior a la lectura en curso puede corresponder a otro cambio.
+    if(aviso&&state.pilot)lecturaPendiente=true
+    return
+  }
+  return refresh(true)
+}
+function reanudarActualizacion(){
+  if(inFlight||cargando||document.hidden)return
+  if(lecturaPendiente||vistaPendiente&&!editing())void actualizarSiVisible()
+}
+function diferirVista(){
+  if(!editing())return false
+  // El aviso ya se mostró. Volver a consultar al salir, sin guardar el HTML
+  // ni reemplazar lo que la persona todavía está escribiendo.
+  if(state.pilot&&tipoApp)vistaPendiente=true
+  return true
 }
 async function refresh(quiet=false){
   const version=++rev
+  cargando=true
+  lecturaPendiente=vistaPendiente=false
   try{
     // La portada no restaura una sesión del titular, ni con un hash de panel.
     if(sitioPublico){
@@ -446,14 +505,16 @@ async function refresh(quiet=false){
     }
     if(nextState.pilot&&!state?.pilot){
       clearInterval(timer)
-      timer=setInterval(actualizarSiVisible,6000)
+      timer=setInterval(()=>vivo.sondeo(),6000)
     }
     if(!nextState.user||state?.user?.id!==nextState.user.id){
       anterior=undefined
       avisosActivos=false
+      lecturaPendiente=false
     }
     const pendiente=state?.pilot&&state.legal?.pending
     state=nextState
+    sincronizarCanal()
     // Nunca cargar pedidos ni paneles antes de resolver la aceptación, aun
     // al restaurar una sesión desde un acceso directo o un enlace profundo.
     if(state.pilot&&state.user&&state.legal?.pending){
@@ -472,6 +533,24 @@ async function refresh(quiet=false){
     }
     if(pendiente)quiet=false
     const [target,key]=route().split('/')
+    if(target==='documentacion'&&state.user&&state.verification){
+      const {vistaVerificacion,activarVerificacion}=await import('./verificacion.js')
+      const owner=state.user.id
+      const active=()=>version===rev&&owner===state.user?.id&&route()==='documentacion'
+      if(!active())return
+      const options={root:main,state,esc,toast,refresh:()=>active()&&refresh(),api:(path,body)=>{
+        if(!active())throw Error('Volvé a abrir Documentación.')
+        return api(path,body)
+      }}
+      const html=await vistaVerificacion(options)
+      if(!active())return
+      header('documentacion')
+      ubicacion?.destroy();ubicacion=null
+      main.innerHTML=html
+      activarVerificacion(options)
+      document.title=(role()==='admin'?'Revisión documental':'Documentación')+' · DaleGo'
+      return
+    }
     const invitado=state.pilot&&!state.user
     const servicio=state.pilot&&tipoApp==='cliente'?servicioEnlace():''
     const solicitud=target==='request'&&role()==='driver'&&(!state.pilot||!!servicio)
@@ -511,7 +590,7 @@ async function refresh(quiet=false){
     const jobView=tab==='job'&&/^[a-z0-9-]+$/i.test(key||'')
     let jobs=[],data
     if(jobView) data=await api('/api/jobs/'+key)
-    else if(state.user&&!['request','profile','account','rules','zones','incidents','ledger','providers','consultas','captacion'].includes(tab)) jobs=(await api('/api/jobs')).jobs
+    else if(state.user&&!['request','profile','account','rules','zones','incidents','ledger','providers','consultas','captacion','rendimiento'].includes(tab)) jobs=(await api('/api/jobs')).jobs
     if(version!==rev) return
     const result=JSON.stringify([route(),state,jobs,data])
     if(state.pilot){
@@ -521,13 +600,15 @@ async function refresh(quiet=false){
     }
     // Una cancelación retira los datos privados aun con un mensaje en edición.
     if(data?.job.status==='cancelled'&&lastStatus!=='cancelled')quiet=false
-    if(quiet&&(result===lastResult&&!(state.pilot&&tab==='overview')||editing())) return
+    if(quiet&&(result===lastResult&&!(state.pilot&&tab==='overview')||diferirVista())) return
     const c=ctx(tab,jobs)
     const agenda=tab==='captacion'&&gestion&&state.pilot&&state.user?.role==='admin'
       ?await Promise.all([import('./captacion.js'),api('/api/admin/captacion')]):null
-    const html=agenda?'<div id="dg-leads"></div>':invitado?(gestion?portadaGestion(target==='activar'):portadaPiloto(tipoApp,servicio)):jobView?detail(c,data):tab==='consultas'&&role()==='admin'?await informeConsultas(c):
+    const rendimiento=tab==='rendimiento'&&gestion&&state.pilot&&state.user?.role==='admin'
+      ?await import('./rendimiento.js'):null
+    const html=rendimiento?'<div id="dg-rendimiento"></div>':agenda?'<div id="dg-leads"></div>':invitado?(gestion?portadaGestion(target==='activar'):portadaPiloto(tipoApp,servicio)):jobView?detail(c,data):tab==='consultas'&&role()==='admin'?await informeConsultas(c):
       listaPiloto?pedidosPiloto(c,row,route()):role()!=='driver'?await panel(c):tab==='history'?history(jobs):tab==='request'?request(key):home(jobs)
-    if(version!==rev||quiet&&editing()) return
+    if(version!==rev||quiet&&diferirVista()) return
     lastResult=result
     lastStatus=data?.job.status
     header(tab,data?.job)
@@ -535,8 +616,9 @@ async function refresh(quiet=false){
     const appInstalable=gestion&&state.pilot?'gestion':tipoApp
     const instalar=(state.trial||state.pilot)&&appInstalable&&tab===defaultTab()
     const barra=instalar?barraInstalacion(appInstalable):''
-    main.innerHTML=state.pilot&&(!gestion||invitado)?html+barra:barra+html
+    main.innerHTML=avisoDocumentos(tab)+(state.pilot&&(!gestion||invitado)?html+barra:barra+html)
     if(agenda)agenda[0].conectarCaptacion(main.querySelector('#dg-leads'),agenda[1].items,{api,esc,toast})
+    if(rendimiento)rendimiento.conectarRendimiento(main.querySelector('#dg-rendimiento'),{api})
     if(instalar)conectarInstalacion(main)
     if(invitado&&tipoApp&&target==='login'&&!quiet&&!modal.open)login('login')
     if(invitado&&tipoApp&&target==='registro'&&!quiet&&!modal.open){
@@ -562,6 +644,11 @@ async function refresh(quiet=false){
     modal.close()
     if(state) header(defaultTab())
     main.innerHTML=`<div class="card stack"><h1>No pudimos abrir esta pantalla</h1><p>${esc(error.message)}</p><div class="inline"><a href="#${state?defaultTab():'home'}" class="btn secondary">Volver</a><button class="btn" data-act="refresh">Reintentar</button></div></div>`
+  }finally{
+    if(version===rev){
+      cargando=false
+      reanudarActualizacion()
+    }
   }
 }
 function editing(){
@@ -579,11 +666,21 @@ async function showRights(){
 async function guard(action){
   if(inFlight) return
   inFlight=true
-  try{await action()}catch(error){toast(error.message)}finally{inFlight=false}
+  try{await action()}catch(error){toast(error.message)}finally{
+    inFlight=false
+    reanudarActualizacion()
+  }
 }
 if(typeof document!=='undefined'){
   if(tipoApp||gestion)iniciarInstalacion(window)
-  modal.addEventListener('close',()=>{ocultarClaves(modal);const t=modal.querySelector('#toast');if(t)document.body.append(t)})
+  modal.addEventListener('close',()=>{
+    ocultarClaves(modal)
+    const t=modal.querySelector('#toast')
+    if(t)document.body.append(t)
+    reanudarActualizacion()
+  })
+  document.addEventListener('toggle',reanudarActualizacion,true)
+  document.addEventListener('focusout',()=>queueMicrotask(reanudarActualizacion))
   document.addEventListener('click',event=>{
     if(event.target===modal&&modal.querySelector('.dg-lateral')){
       const r=modal.getBoundingClientRect()
@@ -717,7 +814,7 @@ if(typeof document!=='undefined'){
           return
         case 'avisos':return opcionesAvisos()
         case 'activar-avisos':return cambiarAvisos()
-        case 'logout':await api('/api/logout',{});modal.close();draft=null;return tipoApp&&!state.pilot?location.assign('/'):go('home')
+        case 'logout':await api('/api/logout',{});vivo.sync();modal.close();draft=null;return tipoApp&&!state.pilot?location.assign('/'):go('home')
         case 'login':return login('login',el.dataset.join==='1')
         case 'register':return login('register',el.dataset.join==='1')
         case 'join':if(state.pilot||tipoApp==='cliente')return location.assign('/conductor/')
@@ -875,12 +972,13 @@ if(typeof document!=='undefined'){
       toast('Se guardó el cambio.')
     })
   })
-  const pausar=()=>{ocultarClaves(document);ubicacion?.pause()}
+  const pausar=()=>{vivo.sync();ocultarClaves(document);ubicacion?.pause()}
   window.addEventListener('pagehide',pausar)
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)pausar();else if(state?.pilot)void actualizarSiVisible()})
+  window.addEventListener('pageshow',sincronizarCanal)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)pausar();else if(state?.pilot){sincronizarCanal();void actualizarSiVisible()}})
   window.addEventListener('hashchange',()=>{
     ubicacion?.destroy();ubicacion=null
-    if(!route().startsWith('request/'))draft=null
+    if(!route().startsWith('request/')&&route()!=='documentacion')draft=null
     modal.close();window.scrollTo(0,0);refresh()
   })
   timer=setInterval(actualizarSiVisible,12000)

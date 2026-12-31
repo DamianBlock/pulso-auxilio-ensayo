@@ -1,8 +1,16 @@
 // La interfaz no debe mostrar pedidos ni estados desactualizados sin conexión.
 self.addEventListener('install',()=>self.skipWaiting())
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()))
-// Los avisos del piloto solo se generan en primer plano. No se guarda ningún
-// dato del pedido en la notificación ni en el enlace de regreso.
+// No se muestran textos arbitrarios, ubicaciones ni enlaces del servidor.
+self.addEventListener('push',event=>{
+  let app
+  try{app=event.data.json().app}catch{return}
+  if(!['cliente','conductor'].includes(app))return
+  event.waitUntil(self.registration.showNotification('DaleGo Piloto',{
+    body:'Tenés novedades. Abrí DaleGo para revisarlas.',tag:'piloto-'+app,
+    icon:'/'+app+'-192.png',data:{app}
+  }))
+})
 self.addEventListener('notificationclick',event=>{
   event.notification.close()
   const tipo=event.notification.data?.app

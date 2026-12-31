@@ -80,7 +80,7 @@ export function portadaPiloto(tipo,seleccion=''){
     `<details class="dg-guia"><summary>Cómo probar ${prestador?'como conductor':'como cliente'}</summary>
     <p>${prestador?'Completá Mi ficha y esperá la habilitación. Activá tu disponibilidad y elegí la misma localidad y el mismo servicio que el cliente.':
       'Elegí un servicio y una localidad que cubra el prestador. Dejá abierto el pedido para recibir su presupuesto.'}</p>
-    <p>Usá datos y direcciones de ejemplo. El piloto conserva los pedidos. Los avisos se actualizan mientras tenés la app abierta.</p></details>`}
+    <p>Usá datos y direcciones de ejemplo. El piloto conserva los pedidos. En la campana de Avisos podés consultar las opciones de tu dispositivo.</p></details>`}
   <small class="dg-aviso-foto">Imágenes ilustrativas generadas con IA.</small>`
 }
 
@@ -147,7 +147,7 @@ const secciones={
   conductor:[['jobs','Pedidos'],['taller','Mi taller'],['history','Historial'],['account','Ganancias'],['profile','Mi ficha','user']]
 }
 const invitado=[['home','Inicio'],['login','Ingresar','user'],['register','Registro'],['help','Ayuda']]
-const navegables=['home','jobs','history','account','profile','taller']
+const navegables=['home','jobs','history','account','profile','taller','documentacion']
 const cerrado=j=>j.status==='cancelled'||j.status==='completed'
 export function seccionPiloto(tab,job){
   if(tab==='job')return job&&cerrado(job)?'history':'jobs'
@@ -168,6 +168,7 @@ export function navegacionPiloto({tipo,state,tab,job,esc},lateral=false){
   const accesos=opciones.map(item).join('')
   if(lateral){
     const mas=u?[
+      ...(state.verification?[['documentacion','Documentación','shield']]:[]),
       ['cuenta-piloto','Mi cuenta','user'],['avisos','Avisos'],['privacidad','Términos y privacidad','shield'],
       ...(!cliente?[['help','Ayuda']]:[]),['logout','Cerrar sesión']
     ]:[]
